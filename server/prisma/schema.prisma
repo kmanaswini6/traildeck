@@ -61,6 +61,7 @@ model Case {
   lawyer        User       @relation("LawyerCases", fields: [lawyerId], references: [id], onDelete: Restrict)
   clientId      String
   client        Client     @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  documents     Document[]
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -68,4 +69,28 @@ model Case {
   @@index([lawyerId])
   @@index([clientId])
   @@index([status])
+}
+
+model Document {
+  id           String   @id @default(uuid())
+  originalName String
+  objectKey    String   @unique
+  mimeType     String
+  size         Int
+  caseId       String
+  case         Case     @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([caseId])
+
+  // Processing status for Phase 3 document intelligence
+  status       String     @default("PENDING")
+  extractedText Json?
+  aiSummary    Json?
+  structured   Json?
+  error        Json?
+  processedAt  DateTime?
+  failedAt     DateTime?
+  failureCount Int        @default(0)
 }

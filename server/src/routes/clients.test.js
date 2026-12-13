@@ -7,6 +7,7 @@ process.env.JWT_EXPIRES_IN = "1h";
 
 vi.mock("../prisma.js", () => ({
   prisma: {
+    user: { findUnique: vi.fn() },
     client: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -57,6 +58,9 @@ function knownError(code) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  prisma.user.findUnique.mockImplementation(({ where: { id } }) =>
+    Promise.resolve({ id, role: "LAWYER" })
+  );
 });
 
 describe("POST /api/clients", () => {
@@ -426,6 +430,21 @@ describe("DELETE /api/clients/:id", () => {
 
   it("returns 409 CLIENT_HAS_CASES when the database refuses the delete", async () => {
     prisma.client.delete.mockRejectedValue(knownError("P2003"));
+
+    const res = await request(app)
+      .delete(`/api/clients/${baseClient.id}`)
+      .set("Authorization", `Bearer ${lawyerAToken}`);
+
+    expectErrorShape(res, 409, "CLIENT_HAS_CASES");
+  });
+
+  it("maps a real PostgreSQL RESTRICT violation (SQLSTATE 23001) to 409", async () => {
+    prisma.client.delete.mockRejectedValue(
+      new Prisma.PrismaClientUnknownRequestError(
+        'ConnectorError(PostgresError { code: "23001", message: "violates RESTRICT setting of foreign key constraint Case_clientId_fkey", severity: "ERROR" })',
+        { clientVersion: "6.19.0" }
+      )
+    );
 
     const res = await request(app)
       .delete(`/api/clients/${baseClient.id}`)

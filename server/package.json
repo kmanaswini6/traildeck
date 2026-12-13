@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
+    "cleanup:orphans": "node scripts/cleanup-orphaned-uploads.js",
     "postinstall": "prisma skills sync || exit 0"
   },
   "keywords": [],
@@ -15,6 +16,8 @@
     "seed": "node prisma/seed.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@google/genai": "^2.28.0",
     "@prisma/client": "^6.19.0",
     "bcryptjs": "^3.0.3",

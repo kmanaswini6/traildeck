@@ -2,18 +2,35 @@ import bcryptjs from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { sendError } from "./errors.js";
+import { prisma } from "./prisma.js";
 
-// Role authorization. Runs after requireAuth and reads the role it attached
-// (req.userId / req.userRole). Never re-verifies the token.
+// Role authorization. Runs after requireAuth and uses its token claims, then
+// confirms the user still exists and still has the required role. This prevents
+// deleted or demoted users from retaining access until their JWT expires.
 export function requireRole(...roles) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     if (!req.userId) {
       return sendError(res, 401, "UNAUTHENTICATED", "Authentication required.");
     }
     if (!roles.includes(req.userRole)) {
       return sendError(res, 403, "FORBIDDEN", "Access denied.");
     }
-    return next();
+    try {
+      const currentUser = await prisma.user.findUnique({
+        where: { id: req.userId },
+        select: { id: true, role: true },
+      });
+      if (!currentUser) {
+        return sendError(res, 401, "UNAUTHENTICATED", "Authentication required.");
+      }
+      if (!roles.includes(currentUser.role)) {
+        return sendError(res, 403, "FORBIDDEN", "Access denied.");
+      }
+      req.userRole = currentUser.role;
+      return next();
+    } catch (err) {
+      return next(err);
+    }
   };
 }
 
@@ -50,7 +67,8 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   email: emailField,
-  password: z.string().min(1),
+  // Match the registration cap; bcrypt only uses the first 72 bytes.
+  password: z.string().min(1).max(72),
 });
 
 // Fixed hash for the unknown-email login path: comparing against it keeps
@@ -74,6 +92,7 @@ export function getJwtSecret() {
 
 export function signToken(user) {
   return jwt.sign({ sub: user.id, role: user.role }, getJwtSecret(), {
+    algorithm: "HS256",
     expiresIn: process.env.JWT_EXPIRES_IN || "1d",
   });
 }
@@ -91,7 +110,7 @@ export function requireAuth(req, res, next) {
   }
   let decoded;
   try {
-    decoded = jwt.verify(token, getJwtSecret());
+    decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] });
   } catch (err) {
     if (err instanceof jwt.TokenExpiredError) {
       return sendError(res, 401, "TOKEN_EXPIRED", "Token has expired.");
