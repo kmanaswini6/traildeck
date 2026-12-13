@@ -81,5 +81,7 @@
 - Superseded by follow-up (307bd5e): malformed-JSON probe (`POST /api/auth/login` with `{bad json`) returned generic 500 `INTERNAL_ERROR`, no leaked details. The follow-up mapped this to 400 `VALIDATION_ERROR` (see next line).
 - Follow-up (2026-10-13): malformed JSON now returns 400 `VALIDATION_ERROR` via `entity.parse.failed` branch in `src/app.js`; `npx --no-install vitest run src/routes/auth.test.js` — 29/29 passed; `npm test` — 29/29 passed; `node --check` on both changed files — exit 0; `git diff --check` clean; lockfile unchanged.
 - No Neon contact, no server started, `.env` never read; no dependencies changed. Auth API commits 219ef4e and 307bd5e performed by user.
+- Frontend registration (2026-12-11): added `client/src/pages/RegisterPage.jsx`, `registerRequest`, AuthProvider registration support, and `/register`; public registration remains CLIENT-only. `npm run build` and `npm run lint` passed at that milestone (34 modules, 727ms).
+- Real registration/login/browser E2E — NOT RUN; Neon development authentication remains blocked by P1000, so Phase 1 is not marked complete.
 
 Plan register, login, and `/me` endpoints with tests. Read `AGENTS.md`, `docs/progress/README.md`, and this phase file first. Start in Plan mode, list files and risks, and wait for user approval before editing.

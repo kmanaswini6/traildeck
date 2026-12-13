@@ -3,6 +3,7 @@ import bcryptjs from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { sendError, validationDetails } from "../errors.js";
+import { authRateLimiter } from "../rateLimit.js";
 import {
   SAFE_USER_SELECT,
   dummyCompare,
@@ -23,7 +24,7 @@ function isUniqueViolation(err) {
 
 // Public registration. Role is always CLIENT, set on the server; any `role`
 // in the request body is stripped by the schema and never read.
-router.post("/register", async (req, res, next) => {
+router.post("/register", authRateLimiter, async (req, res, next) => {
   try {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -68,7 +69,7 @@ router.post("/register", async (req, res, next) => {
   }
 });
 
-router.post("/login", async (req, res, next) => {
+router.post("/login", authRateLimiter, async (req, res, next) => {
   try {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {

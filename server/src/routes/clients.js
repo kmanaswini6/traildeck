@@ -1,7 +1,11 @@
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
-import { sendError, validationDetails } from "../errors.js";
+import {
+  isForeignKeyRestrictViolation,
+  sendError,
+  validationDetails,
+} from "../errors.js";
 import { requireAuth, requireRole } from "../auth.js";
 import { toOrderBy, toPageMeta } from "../pagination.js";
 import {
@@ -191,7 +195,7 @@ router.delete("/:id", async (req, res, next) => {
         return sendError(res, 404, "NOT_FOUND", "Client not found.");
       }
       // Restrict FK: the client still has cases. Never cascade.
-      if (isKnownError(err, "P2003")) {
+      if (isForeignKeyRestrictViolation(err)) {
         return sendError(
           res,
           409,
