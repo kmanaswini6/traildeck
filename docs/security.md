@@ -69,13 +69,12 @@ database (`requireRole` re-reads the user row).
    disposition on download; portal downloads additionally require
    `sharedWithClient = true` + triple-scoped ownership.
 7. **Dependency audits:** client audit reports **0 vulnerabilities**.
-   Server *runtime* dependencies are clean; the server audit totals 6
-   advisories (4 high, 2 moderate — rechecked 2026-12-14 after new
-   disclosures) all inside **dev tooling**: Prisma CLI 6.19 transitive
-   deps (`@prisma/config`, `deepmerge-ts`, `effect`) and nodemon's
-   `minimatch`. Fixes exist only as major upgrades (prisma 7,
-   nodemon 3.1.11), so they are deferred to a deliberate upgrade task
-   rather than forced; none run in the production request path.
+   Server *runtime* dependencies are clean; after removing unused
+   `cloudinary`/`multer`/`nodemon` (final cleanup), the server audit
+   totals 4 advisories (all high) inside **dev tooling only**: Prisma
+   CLI 6.19 transitive deps (`@prisma/config`, `deepmerge-ts`,
+   `effect`). Fixes exist only as major upgrades (prisma 7), deferred to
+   a deliberate upgrade task; none run in the production request path.
 8. **Secret scans:** full git history (25 commits) and tracked sources
    scanned for credential patterns — none found (one `ask-messages` CSS
    false positive). `.env.example` files contain placeholders only; no
