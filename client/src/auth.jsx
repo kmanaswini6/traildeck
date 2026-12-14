@@ -16,6 +16,8 @@ import {
 } from "react-router-dom";
 import {
   ApiError,
+  acceptInviteRequest,
+  apiFetch,
   loginRequest,
   registerRequest,
   setTokenProvider,
@@ -87,8 +89,17 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
+  const acceptInvite = useCallback(async (token, password) => {
+    // Backend contract: 201 { user, token } with role CLIENT.
+    const data = await acceptInviteRequest(token, password);
+    writeSession(data.user, data.token);
+    setUser(data.user);
+    setToken(data.token);
+    return data.user;
+  }, []);
+
   const register = useCallback(async (name, email, password) => {
-    // Backend contract: 201 { user, token }, always with role CLIENT.
+    // Backend contract: 201 { user, token }, always with role LAWYER.
     const data = await registerRequest(name, email, password);
     writeSession(data.user, data.token);
     setUser(data.user);
@@ -97,6 +108,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(() => {
+    // Revoke the refresh token server-side (best-effort), then clear locally.
+    void apiFetch("/api/auth/logout", { method: "POST", body: {} }).catch(() => {});
     clearAuth();
   }, [clearAuth]);
 
@@ -121,8 +134,8 @@ export function AuthProvider({ children }) {
   }, [clearAuth]);
 
   const value = useMemo(
-    () => ({ user, token, login, register, logout, clearAuth }),
-    [user, token, login, register, logout, clearAuth]
+    () => ({ user, token, login, register, acceptInvite, logout, clearAuth }),
+    [user, token, login, register, acceptInvite, logout, clearAuth]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -152,10 +165,15 @@ export function ProtectedRoute() {
 }
 
 export function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, logout } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeInternalPath(params.get("next"));
+  // Two entry points (Phase 6.3): ?role=lawyer (default) and ?role=client.
+  // The mode is enforced after authentication — a valid password for the
+  // wrong role ends the session immediately and never reaches that area.
+  const mode = params.get("role") === "client" ? "client" : "lawyer";
+  const expectedRole = mode === "client" ? "CLIENT" : "LAWYER";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -164,7 +182,16 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    return <Navigate to={next} replace />;
+    // Already signed in: go to the area matching the account's role.
+    const destination =
+      user.role === "CLIENT"
+        ? next.startsWith("/portal")
+          ? next
+          : "/portal"
+        : next.startsWith("/portal")
+          ? "/"
+          : next;
+    return <Navigate to={destination} replace />;
   }
 
   function validate() {
@@ -195,8 +222,20 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
-      navigate(next, { replace: true });
+      const signedInUser = await login(email.trim(), password);
+      if (signedInUser.role !== expectedRole) {
+        logout();
+        setFormError(
+          mode === "client"
+            ? "This email is registered as a lawyer account. Please use Lawyer Login instead."
+            : "This email is registered as a client portal account. Please use Client Login instead."
+        );
+        return;
+      }
+      navigate(
+        mode === "client" ? "/portal" : next.startsWith("/portal") ? "/" : next,
+        { replace: true }
+      );
     } catch (err) {
       if (err instanceof ApiError && err.code === "VALIDATION_ERROR") {
         const mapped = {};
@@ -224,12 +263,14 @@ export function LoginPage() {
   return (
     <AuthLayout>
       <section className="auth-panel" aria-labelledby="login-title">
-        <p className="eyebrow">Welcome back</p>
+        <p className="eyebrow">{mode === "client" ? "Client portal" : "Lawyer workspace"}</p>
         <h1 id="login-title" className="page-title">
-          Sign in
+          {mode === "client" ? "Client Login" : "Lawyer Login"}
         </h1>
         <p className="page-subtitle">
-          Access your client files, matters, and document intelligence.
+          {mode === "client"
+            ? "Sign in to view your cases, upcoming hearings, and documents your lawyer has shared with you."
+            : "Access your client files, matters, and document intelligence."}
         </p>
 
         <form className="form" onSubmit={handleSubmit} noValidate>
@@ -289,16 +330,24 @@ export function LoginPage() {
             disabled={submitting}
             aria-busy={submitting}
           >
-            {submitting ? "Signing in…" : "Sign in"}
+            {submitting ? "Signing in…" : mode === "client" ? "Client Login" : "Lawyer Login"}
           </button>
         </form>
 
-        <p className="auth-switch">
-          New to TrailDeck?{" "}
-          <Link to={next === "/" ? "/register" : `/register?next=${encodeURIComponent(next)}`}>
-            Create a client account
-          </Link>
-        </p>
+        {mode === "client" ? (
+          <p className="auth-switch">
+            Client accounts are created by invitation from your lawyer.{" "}
+            <Link to="/login?role=lawyer">Lawyer Login</Link>
+          </p>
+        ) : (
+          <p className="auth-switch">
+            New lawyer?{" "}
+            <Link to={next === "/" ? "/register" : `/register?next=${encodeURIComponent(next)}`}>
+              Create a lawyer account
+            </Link>{" "}
+            · <Link to="/login?role=client">Client Login</Link>
+          </p>
+        )}
       </section>
     </AuthLayout>
   );

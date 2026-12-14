@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "../../components/icons.jsx";
 
 const COPYRIGHT_YEAR = new Date().getFullYear();
 
@@ -16,12 +16,12 @@ export function ClosingCTA() {
           </p>
         </div>
         <div className="landing-closing-actions">
-          <Link to="/login" className="landing-btn landing-btn-light">
-            Sign in
+          <Link to="/login?role=lawyer" className="landing-btn landing-btn-light">
+            Lawyer Login
             <ArrowRight aria-hidden="true" />
           </Link>
-          <Link to="/register" className="landing-btn landing-btn-outline-light">
-            Create a client account
+          <Link to="/login?role=client" className="landing-btn landing-btn-outline-light">
+            Client Login
           </Link>
         </div>
       </div>
@@ -46,8 +46,11 @@ export function LandingFooter() {
           <a href="#benefits">For advocates</a>
         </nav>
         <nav aria-label="Account navigation">
-          <Link to="/login">Sign in</Link>
-          <Link to="/register">Client access</Link>
+          <Link to="/login?role=lawyer">Lawyer Login</Link>
+          <Link to="/login?role=client">Client Login</Link>
+          <Link to="/register">Lawyer registration</Link>
+          <Link to="/privacy">Privacy Policy (draft)</Link>
+          <Link to="/terms">Terms of Service (draft)</Link>
         </nav>
       </div>
       <div className="landing-container landing-footer-bottom">

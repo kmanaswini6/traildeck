@@ -1,21 +1,43 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import {
   AlertTriangle,
   Briefcase,
+  CalendarPlus,
+  ClipboardList,
   FileSearch,
   FileText,
+  Gavel,
   Plus,
+  Sparkles,
   Users,
-} from "lucide-react";
+} from "../components/icons.jsx";
 import { useAuth } from "../auth.jsx";
-import { listCases } from "../casesApi.js";
-import { listClients } from "../clientsApi.js";
-import { searchDocuments } from "../documentsApi.js";
+import { getDashboard } from "../dashboardApi.js";
 import { ApiError } from "../api.js";
 import StatusBadge from "../components/StatusBadge.jsx";
 
-const EMPTY_SUMMARY = { cases: 0, clients: 0, documents: 0, failed: 0 };
+const EMPTY_SUMMARY = {
+  cases: 0,
+  activeCases: 0,
+  completedCases: 0,
+  clients: 0,
+  documents: 0,
+  failed: 0,
+};
+
+function formatWhen(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
 const TODAY_LABEL = new Date().toLocaleDateString(undefined, {
   weekday: "long",
   month: "long",
@@ -43,54 +65,16 @@ function formatUpdated(value) {
   })}`;
 }
 
-function ClientHome({ user }) {
-  return (
-    <main className="app-shell" id="main-content">
-      <header className="app-header">
-        <div>
-          <p className="eyebrow">Client portal</p>
-          <h1 className="page-title">Welcome, {firstName(user?.name)}</h1>
-          <p className="page-subtitle">
-            Your account is active. Your lawyer manages your case records in
-            this workspace.
-          </p>
-        </div>
-      </header>
-
-      <section className="panel client-home-panel" aria-label="Account details">
-        <span className="avatar avatar-large" aria-hidden="true">
-          {String(user?.name || "TD")
-            .trim()
-            .split(/\s+/)
-            .slice(0, 2)
-            .map((part) => part[0])
-            .join("")
-            .toUpperCase()}
-        </span>
-        <div>
-          <p className="eyebrow">Signed in as</p>
-          <h2 className="section-title">{user?.name}</h2>
-          <dl className="detail-list detail-list-inline">
-            <div className="detail-row">
-              <dt>Email</dt>
-              <dd>{user?.email}</dd>
-            </div>
-            <div className="detail-row">
-              <dt>Account type</dt>
-              <dd>Client</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-    </main>
-  );
-}
-
 export default function DashboardPage() {
   const { user } = useAuth();
   const isLawyer = user?.role === "LAWYER";
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [recentCases, setRecentCases] = useState([]);
+  const [upcomingHearings, setUpcomingHearings] = useState([]);
+  const [recentDocuments, setRecentDocuments] = useState([]);
+  const [recentAiActivity, setRecentAiActivity] = useState([]);
+  const [potentiallyMissing, setPotentiallyMissing] = useState([]);
+  const [tasksSummary, setTasksSummary] = useState(null);
   const [loading, setLoading] = useState(isLawyer);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -99,20 +83,21 @@ export default function DashboardPage() {
     setLoading(true);
     setError("");
     try {
-      const [casesResult, clientsResult, documentsResult, failedResult] =
-        await Promise.all([
-          listCases({ page: 1, pageSize: 4, sortBy: "createdAt", order: "desc" }),
-          listClients({ page: 1, pageSize: 1 }),
-          searchDocuments({ page: 1, pageSize: 1 }),
-          searchDocuments({ page: 1, pageSize: 1, status: "FAILED" }),
-        ]);
+      const result = await getDashboard();
       setSummary({
-        cases: casesResult.total || 0,
-        clients: clientsResult.total || 0,
-        documents: documentsResult.total || 0,
-        failed: failedResult.total || 0,
+        cases: result.counts?.cases || 0,
+        activeCases: result.counts?.activeCases || 0,
+        completedCases: result.counts?.completedCases || 0,
+        clients: result.counts?.clients || 0,
+        documents: result.counts?.documents || 0,
+        failed: result.counts?.failedDocuments || 0,
       });
-      setRecentCases(casesResult.data || []);
+      setRecentCases(result.recentCases || []);
+      setUpcomingHearings(result.upcomingHearings || []);
+      setRecentDocuments(result.recentDocuments || []);
+      setRecentAiActivity(result.recentAiActivity || []);
+      setPotentiallyMissing(result.potentiallyMissing || []);
+      setTasksSummary(result.tasks || null);
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -130,7 +115,7 @@ export default function DashboardPage() {
     return () => clearTimeout(timer);
   }, [isLawyer, load, reloadKey]);
 
-  if (!isLawyer) return <ClientHome user={user} />;
+  if (!isLawyer) return <Navigate to="/portal" replace />;
 
   return (
     <main className="app-shell dashboard-shell" id="main-content">
@@ -182,7 +167,9 @@ export default function DashboardPage() {
           <span className="stat-value">
             {loading ? <span className="skeleton skeleton-inline" aria-hidden="true" /> : summary.cases}
           </span>
-          <span className="stat-note">Matters on record</span>
+          <span className="stat-note">
+            {loading ? "Matters on record" : `${summary.activeCases} active · ${summary.completedCases} completed`}
+          </span>
         </Link>
         <Link to="/clients" className="stat-card">
           <span className="stat-icon" aria-hidden="true"><Users /></span>
@@ -276,7 +263,125 @@ export default function DashboardPage() {
           ) : null}
         </section>
 
-        <aside className="dashboard-aside" aria-label="Shortcuts">
+        <aside className="dashboard-aside" aria-label="Upcoming and shortcuts">
+          <section className="panel" aria-labelledby="upcoming-hearings-title">
+            <div className="profile-heading">
+              <div>
+                <p className="eyebrow">Court calendar</p>
+                <h2 id="upcoming-hearings-title" className="section-title">Upcoming hearings</h2>
+              </div>
+              <Link to="/cases" className="text-link text-link-quiet">All cases</Link>
+            </div>
+            {loading ? (
+              <p className="muted-small" role="status">Loading hearings…</p>
+            ) : upcomingHearings.length === 0 ? (
+              <div className="empty-state compact-empty">
+                <span className="empty-state-icon" aria-hidden="true"><Gavel /></span>
+                <h3>No upcoming hearings</h3>
+                <p>Open a case to schedule its next hearing.</p>
+                <Link to="/cases" className="btn btn-quiet">
+                  <CalendarPlus aria-hidden="true" />
+                  Open a case
+                </Link>
+              </div>
+            ) : (
+              <ul className="recent-cases">
+                {upcomingHearings.map((hearing) => (
+                  <li key={hearing.id}>
+                    <Link to={`/cases/${hearing.caseId}#hearing-${hearing.id}`} className="recent-case">
+                      <span className="recent-case-main">
+                        <span className="recent-case-title">{hearing.purpose || "Hearing"}</span>
+                        <span className="recent-case-meta">
+                          {formatWhen(hearing.hearingDate)}
+                          {hearing.court ? ` · ${hearing.court}` : ""}
+                          {` · ${hearing.caseTitle || "Case"}`}
+                        </span>
+                      </span>
+                      <StatusBadge status={hearing.status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="panel" aria-labelledby="recent-ai-title">
+            <div className="profile-heading">
+              <div>
+                <p className="eyebrow">Ask answers</p>
+                <h2 id="recent-ai-title" className="section-title">Recent AI activity</h2>
+              </div>
+            </div>
+            {loading ? (
+              <p className="muted-small" role="status">Loading activity…</p>
+            ) : recentAiActivity.length === 0 ? (
+              <div className="empty-state compact-empty">
+                <span className="empty-state-icon" aria-hidden="true"><Sparkles /></span>
+                <h3>No answers yet</h3>
+                <p>Ask a question inside a case to see grounded answers here.</p>
+              </div>
+            ) : (
+              <ul className="recent-cases">
+                {recentAiActivity.map((activity) => (
+                  <li key={activity.id}>
+                    <Link to={`/cases/${activity.caseId}`} className="recent-case">
+                      <span className="recent-case-main">
+                        <span className="recent-case-title">{activity.snippet}</span>
+                        <span className="recent-case-meta">
+                          {formatWhen(activity.createdAt)} · {activity.caseTitle || "Case"}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="panel" aria-labelledby="dashboard-tasks-title">
+            <div className="profile-heading">
+              <div>
+                <p className="eyebrow">Deadlines</p>
+                <h2 id="dashboard-tasks-title" className="section-title">Tasks</h2>
+              </div>
+              <Link to="/tasks" className="text-link text-link-quiet">All tasks</Link>
+            </div>
+            {loading ? (
+              <p className="muted-small" role="status">Loading tasks…</p>
+            ) : !tasksSummary || (tasksSummary.dueTodayCount + tasksSummary.overdueCount + tasksSummary.upcoming.length) === 0 ? (
+              <div className="empty-state compact-empty">
+                <span className="empty-state-icon" aria-hidden="true"><ClipboardList /></span>
+                <h3>Nothing due</h3>
+                <p>No tasks are due today or overdue. Upcoming deadlines will appear here.</p>
+              </div>
+            ) : (
+              <>
+                <p className="muted-small" role="status">
+                  {tasksSummary.overdueCount > 0 ? `${tasksSummary.overdueCount} overdue · ` : ""}
+                  {tasksSummary.dueTodayCount} due today
+                </p>
+                <ul className="recent-cases">
+                  {tasksSummary.upcoming.map((task) => (
+                    <li key={task.id}>
+                      <Link to={task.caseId ? `/cases/${task.caseId}` : "/tasks"} className="recent-case">
+                        <span className="recent-case-main">
+                          <span className="recent-case-title">{task.title}</span>
+                          <span className="recent-case-meta">
+                            {formatWhen(task.dueAt)} · {task.priority}
+                            {task.caseTitle ? ` · ${task.caseTitle}` : ""}
+                          </span>
+                        </span>
+                        {task.priority === "URGENT" || task.priority === "HIGH" ? (
+                          <span className="count-badge count-badge-alert">{task.priority}</span>
+                        ) : null}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+
           <section className="panel quick-panel">
             <p className="eyebrow">Shortcuts</p>
             <h2 className="section-title">Start here</h2>
@@ -319,6 +424,88 @@ export default function DashboardPage() {
             </p>
           </section>
         </aside>
+      </div>
+
+      <div className="dashboard-grid">
+        <section className="panel dashboard-recent" aria-labelledby="recent-docs-title">
+          <div className="profile-heading">
+            <div>
+              <p className="eyebrow">Library</p>
+              <h2 id="recent-docs-title" className="section-title">Recent document activity</h2>
+            </div>
+            <Link to="/documents" className="text-link text-link-quiet">Search library</Link>
+          </div>
+          {loading ? (
+            <p className="muted-small" role="status">Loading documents…</p>
+          ) : recentDocuments.length === 0 ? (
+            <div className="empty-state compact-empty">
+              <span className="empty-state-icon" aria-hidden="true"><FileText /></span>
+              <h3>No documents yet</h3>
+              <p>Upload a document from a case to see recent activity here.</p>
+            </div>
+          ) : (
+            <ul className="recent-cases">
+              {recentDocuments.map((document) => (
+                <li key={document.id}>
+                  <Link to={`/cases/${document.caseId}#document-${document.id}`} className="recent-case">
+                    <span className="recent-case-main">
+                      <span className="recent-case-title">{document.originalName}</span>
+                      <span className="recent-case-meta">
+                        {formatWhen(document.createdAt)} · {document.caseTitle || "Case"}
+                      </span>
+                    </span>
+                    <StatusBadge status={document.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel dashboard-recent" aria-labelledby="potentially-missing-title">
+          <div className="profile-heading">
+            <div>
+              <p className="eyebrow">Completeness check</p>
+              <h2 id="potentially-missing-title" className="section-title">
+                Potentially missing documents
+              </h2>
+              <p className="muted-small">
+                Potentially missing document based on configured expectations. This is an
+                organizational aid, not a legal requirement.
+              </p>
+            </div>
+          </div>
+          {loading ? (
+            <p className="muted-small" role="status">Checking expectations…</p>
+          ) : potentiallyMissing.length === 0 ? (
+            <div className="empty-state compact-empty">
+              <span className="empty-state-icon" aria-hidden="true"><ClipboardList /></span>
+              <h3>Nothing flagged</h3>
+              <p>No active case is missing an expected document category right now.</p>
+            </div>
+          ) : (
+            <ul className="recent-cases">
+              {potentiallyMissing.map((entry) => (
+                <li key={entry.caseId}>
+                  <Link to={`/cases/${entry.caseId}`} className="recent-case">
+                    <span className="recent-case-main">
+                      <span className="recent-case-title">
+                        {entry.caseTitle || "Case"}
+                        {entry.caseNumber ? ` (${entry.caseNumber})` : ""}
+                      </span>
+                      <span className="recent-case-meta">
+                        {entry.missing.map((m) => m.label).join(", ")}
+                      </span>
+                    </span>
+                    <span className="count-badge count-badge-alert">
+                      {entry.missing.length} potentially missing
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
         </>
       ) : null}

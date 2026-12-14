@@ -5,14 +5,17 @@ import {
   ArrowLeft,
   Briefcase,
   CalendarDays,
+  Check,
+  Copy,
   Mail,
+  MailPlus,
   Pencil,
   Phone,
   Trash2,
   Users,
-} from "lucide-react";
+} from "../components/icons.jsx";
 import { ApiError } from "../api.js";
-import { deleteClient, getClient } from "../clientsApi.js";
+import { deleteClient, getClient, inviteClient } from "../clientsApi.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import OperationNotice from "../components/OperationNotice.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
@@ -46,6 +49,10 @@ export default function ClientProfile() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
+  const [inviteResult, setInviteResult] = useState(null);
+  const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -69,6 +76,39 @@ export default function ClientProfile() {
     const timer = setTimeout(load, 0);
     return () => clearTimeout(timer);
   }, [load]);
+
+  async function handleInvite() {
+    setInviting(true);
+    setInviteError("");
+    setInviteCopied(false);
+    try {
+      const result = await inviteClient(id);
+      setInviteResult(result);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "CLIENT_ALREADY_LINKED") {
+        setInviteError("This client already has an active portal account.");
+        await load();
+      } else {
+        setInviteError(
+          err instanceof ApiError ? err.message : "Could not create the invitation."
+        );
+      }
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  async function copyInviteLink() {
+    if (!inviteResult) return;
+    const url = `${window.location.origin}${inviteResult.acceptPath}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 2000);
+    } catch {
+      setInviteCopied(false);
+    }
+  }
 
   async function confirmDelete() {
     setDeleting(true);
@@ -236,6 +276,71 @@ export default function ClientProfile() {
           )}
         </section>
       </div>
+
+      <section className="panel portal-invite-panel" aria-label="Client portal invitation">
+        <div className="profile-heading">
+          <div>
+            <p className="eyebrow">Client portal</p>
+            <h2 className="section-title">Portal access</h2>
+            <p className="muted-small">
+              {client.portalActive
+                ? "This client has activated their portal account and can sign in to view shared items."
+                : inviteResult
+                  ? "Invitation created. Send the link below to the client — it can only be used once."
+                  : "Invite this client to view their cases, upcoming hearings, and documents you explicitly share."}
+            </p>
+          </div>
+          <span className="badge badge-document">
+            {client.portalActive ? "Portal active" : inviteResult ? "Invited" : "Not invited"}
+          </span>
+        </div>
+
+        {inviteError ? (
+          <div className="inline-alert inline-alert-error" role="alert">
+            <AlertTriangle aria-hidden="true" />
+            <p>{inviteError}</p>
+          </div>
+        ) : null}
+
+        {inviteResult ? (
+          <div className="invite-result">
+            <label htmlFor="invite-link">Invitation link (shown once)</label>
+            <div className="invite-link-row">
+              <input
+                id="invite-link"
+                type="text"
+                readOnly
+                value={`${window.location.origin}${inviteResult.acceptPath}`}
+              />
+              <button type="button" className="btn btn-primary btn-small" onClick={copyInviteLink}>
+                {inviteCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {inviteCopied ? "Copied" : "Copy link"}
+              </button>
+            </div>
+            <p className="muted-small">
+              Expires {formatDate(inviteResult.expiresAt)}. Creating a new invitation
+              revokes this link.
+            </p>
+          </div>
+        ) : null}
+
+        {!client.portalActive ? (
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-small"
+              disabled={inviting || !client.email}
+              onClick={handleInvite}
+            >
+              <MailPlus aria-hidden="true" />
+              {inviting ? "Creating invitation…" : inviteResult ? "Create new invitation link" : "Invite to Portal"}
+            </button>
+            {!client.email ? (
+              <span className="muted-small">Add an email address to this client first.</span>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
 
       {confirming ? (
         <ConfirmDialog

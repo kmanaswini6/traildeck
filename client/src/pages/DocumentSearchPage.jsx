@@ -7,10 +7,10 @@ import {
   FileText,
   Search,
   X,
-} from "lucide-react";
+} from "../components/icons.jsx";
 import { ApiError } from "../api.js";
 import { listCases } from "../casesApi.js";
-import { searchDocuments } from "../documentsApi.js";
+import { searchDocuments, semanticSearchDocuments } from "../documentsApi.js";
 import StatusBadge from "../components/StatusBadge.jsx";
 
 const SEARCH_DEBOUNCE_MS = 350;
@@ -81,6 +81,7 @@ export default function DocumentSearchPage() {
   const statusFilter = searchParams.get("status") || "";
   const typeFilter = searchParams.get("type") || "";
   const caseFilter = searchParams.get("caseId") || "";
+  const mode = searchParams.get("mode") === "semantic" ? "semantic" : "keyword";
   const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
   const requestedPageSize = Number.parseInt(searchParams.get("pageSize") || "20", 10);
   const pageSize = PAGE_SIZE_OPTIONS.includes(requestedPageSize) ? requestedPageSize : 20;
@@ -115,17 +116,28 @@ export default function DocumentSearchPage() {
   const loadResults = useCallback(async () => {
     const requestId = requestRef.current + 1;
     requestRef.current = requestId;
+    // Semantic search needs a question-like query; browsing without one is
+    // the keyword mode's job.
+    if (mode === "semantic" && !query.trim()) {
+      setResults([]);
+      setMeta({ page, pageSize, total: 0, totalPages: 0 });
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const result = await searchDocuments({
-        q: query.trim(),
-        status: statusFilter || undefined,
-        type: typeFilter || undefined,
-        caseId: caseFilter || undefined,
-        page,
-        pageSize,
-      });
+      const result =
+        mode === "semantic"
+          ? await semanticSearchDocuments({ q: query.trim(), page, limit: pageSize })
+          : await searchDocuments({
+              q: query.trim(),
+              status: statusFilter || undefined,
+              type: typeFilter || undefined,
+              caseId: caseFilter || undefined,
+              page,
+              pageSize,
+            });
       if (requestRef.current !== requestId) return;
       setResults(result.data || []);
       setMeta({
@@ -142,7 +154,7 @@ export default function DocumentSearchPage() {
     } finally {
       if (requestRef.current === requestId) setLoading(false);
     }
-  }, [query, statusFilter, typeFilter, caseFilter, page, pageSize]);
+  }, [query, statusFilter, typeFilter, caseFilter, page, pageSize, mode]);
 
   useEffect(() => {
     const timer = setTimeout(loadResults, query ? SEARCH_DEBOUNCE_MS : 0);
@@ -172,7 +184,9 @@ export default function DocumentSearchPage() {
 
   const resultSummary = loading
     ? results.length > 0 ? "Updating results…" : "Searching…"
-    : `${meta.total} ${meta.total === 1 ? "document" : "documents"}`;
+    : mode === "semantic"
+      ? `${meta.total} relevant ${meta.total === 1 ? "chunk" : "chunks"}`
+      : `${meta.total} ${meta.total === 1 ? "document" : "documents"}`;
 
   return (
     <main className="app-shell" id="main-content">
@@ -181,8 +195,28 @@ export default function DocumentSearchPage() {
           <p className="eyebrow">Document intelligence</p>
           <h1 className="page-title">Search documents</h1>
           <p className="page-subtitle">
-            Search filenames, extracted text, and AI summaries across your cases.
+            {mode === "semantic"
+              ? "Find passages by meaning across the indexed documents in your cases."
+              : "Search filenames, extracted text, and AI summaries across your cases."}
           </p>
+          <div className="search-mode-toggle" role="group" aria-label="Search mode">
+            <button
+              type="button"
+              className={mode === "keyword" ? "btn btn-primary btn-small" : "btn btn-quiet btn-small"}
+              aria-pressed={mode === "keyword"}
+              onClick={() => updateSearch({ mode: "" })}
+            >
+              Keyword
+            </button>
+            <button
+              type="button"
+              className={mode === "semantic" ? "btn btn-primary btn-small" : "btn btn-quiet btn-small"}
+              aria-pressed={mode === "semantic"}
+              onClick={() => updateSearch({ mode: "semantic" })}
+            >
+              Semantic
+            </button>
+          </div>
         </div>
       </header>
 
@@ -210,6 +244,8 @@ export default function DocumentSearchPage() {
             </div>
           </div>
 
+          {mode === "keyword" ? (
+          <>
           <div className="field">
             <label htmlFor="filter-case">Case</label>
             <select
@@ -255,6 +291,8 @@ export default function DocumentSearchPage() {
               ))}
             </select>
           </div>
+          </>
+          ) : null}
 
           <div className="search-actions">
             <button type="submit" className="btn btn-primary" disabled={loading}>
@@ -319,11 +357,19 @@ export default function DocumentSearchPage() {
         {!loading && !error && results.length === 0 ? (
           <div className="empty-state compact-empty search-empty">
             <span className="empty-state-icon" aria-hidden="true"><FileSearch /></span>
-            <h3>{hasFilters ? "No matching documents" : "No documents yet"}</h3>
+            <h3>
+              {mode === "semantic" && !query.trim()
+                ? "Describe what you are looking for"
+                : hasFilters
+                  ? "No matching documents"
+                  : "No documents yet"}
+            </h3>
             <p>
-              {hasFilters
-                ? "Try a different search term or remove a filter."
-                : "Upload a document from a case to see it here."}
+              {mode === "semantic" && !query.trim()
+                ? "Type a question or description to search by meaning across your indexed documents."
+                : hasFilters
+                  ? "Try a different search term or remove a filter."
+                  : "Upload a document from a case to see it here."}
             </p>
             {hasFilters ? (
               <button type="button" className="btn btn-quiet" onClick={clearFilters}>
@@ -335,7 +381,58 @@ export default function DocumentSearchPage() {
           </div>
         ) : null}
 
-        {!error && results.length > 0 ? (
+        {mode === "semantic" && !error && results.length > 0 ? (
+          <ul className={`search-results${loading ? " is-refreshing" : ""}`}>
+            {results.map((result) => (
+              <li key={result.chunkId} className="search-result">
+                <div className="search-result-header">
+                  <div className="result-identity">
+                    <span className="document-icon" aria-hidden="true"><FileText /></span>
+                    <div>
+                      <h3 className="search-result-title">
+                        <Link
+                          className="text-link"
+                          to={`/cases/${result.caseId}#document-${result.documentId}`}
+                        >
+                          {result.documentName}
+                        </Link>
+                      </h3>
+                      <p className="result-case">
+                        {result.caseNumber ? `${result.caseNumber} — ` : ""}
+                        <Link className="text-link" to={`/cases/${result.caseId}`}>
+                          {result.caseTitle || "Case"}
+                        </Link>
+                      </p>
+                    </div>
+                  </div>
+                  <span className="badge badge-document">
+                    {Math.round(result.similarity * 100)}% match
+                  </span>
+                </div>
+                <div className="result-excerpt">
+                  <span className="excerpt-label">
+                    Relevant passage{result.page ? ` · page ${result.page}` : ""}
+                  </span>
+                  <p>{result.snippet}</p>
+                </div>
+                <div className="result-actions">
+                  <Link className="source-link" to={`/cases/${result.caseId}`}>
+                    Open case
+                  </Link>
+                  <Link
+                    className="btn btn-quiet btn-small"
+                    to={`/cases/${result.caseId}#document-${result.documentId}`}
+                  >
+                    View document
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {mode === "keyword" && !error && results.length > 0 ? (
           <ul className={`search-results${loading ? " is-refreshing" : ""}`}>
             {results.map((document) => (
               <li key={document.id} className="search-result">

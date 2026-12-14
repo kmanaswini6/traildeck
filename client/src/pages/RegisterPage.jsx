@@ -84,10 +84,11 @@ export default function RegisterPage() {
   return (
     <AuthLayout>
       <section className="auth-panel" aria-labelledby="register-title">
-        <p className="eyebrow">Client access</p>
-        <h1 id="register-title" className="page-title">Create your client account</h1>
+        <p className="eyebrow">Lawyer access</p>
+        <h1 id="register-title" className="page-title">Create your lawyer account</h1>
         <p className="page-subtitle">
-          Set up secure client access to your TrailDeck portal.
+          Set up your TrailDeck lawyer workspace. Client portal accounts are
+          created by invitation from your lawyer.
         </p>
 
         <form className="form" onSubmit={handleSubmit} noValidate>

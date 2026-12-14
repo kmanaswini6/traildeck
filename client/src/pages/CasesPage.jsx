@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Briefcase, Plus } from "lucide-react";
+import { AlertTriangle, Briefcase, Plus } from "../components/icons.jsx";
 import { ApiError } from "../api.js";
 import { deleteCase, listCases } from "../casesApi.js";
 import { listAllClients } from "../clientsApi.js";

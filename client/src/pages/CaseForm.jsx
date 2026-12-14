@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowLeft } from "../components/icons.jsx";
 import { ApiError } from "../api.js";
 import { createCase, getCase, patchCase } from "../casesApi.js";
 import { listAllClients } from "../clientsApi.js";

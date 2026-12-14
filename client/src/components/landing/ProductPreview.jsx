@@ -6,7 +6,7 @@ import {
   Search,
   Sparkles,
   Users,
-} from "lucide-react";
+} from "../../components/icons.jsx";
 import StatusBadge from "../StatusBadge.jsx";
 
 const PREVIEW_NAV = [

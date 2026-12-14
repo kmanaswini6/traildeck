@@ -30,6 +30,10 @@ export function patchClient(id, body) {
   return apiFetch(`/api/clients/${id}`, { method: "PATCH", body });
 }
 
+export function inviteClient(id) {
+  return apiFetch(`/api/clients/${id}/invite`, { method: "POST" });
+}
+
 export function deleteClient(id) {
   return apiFetch(`/api/clients/${id}`, { method: "DELETE" });
 }

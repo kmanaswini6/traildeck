@@ -4054,3 +4054,865 @@ svg {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Ask this case (Phase 4.5/4.6) ---------- */
+
+.ask-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.ask-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.ask-message {
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.65rem;
+  padding: 0.7rem 0.9rem;
+  max-width: 92%;
+}
+
+.ask-message-user {
+  align-self: flex-end;
+  background: var(--surface-muted, #eef2f7);
+}
+
+.ask-message-assistant {
+  align-self: flex-start;
+}
+
+.ask-role {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin-bottom: 0.3rem;
+}
+
+.ask-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ask-sources {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0.6rem 0 0;
+  border-top: 1px solid var(--border, #d8dee9);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ask-source-excerpt {
+  margin-top: 0.25rem;
+}
+
+.ask-form {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+
+.ask-field {
+  flex: 1;
+}
+
+.ask-field textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.5rem;
+  resize: vertical;
+}
+
+.search-mode-toggle {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  .ask-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ask-message {
+    max-width: 100%;
+  }
+}
+
+/* ---------- Hearings (Phase 5.2) ---------- */
+
+.hearings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.hearing-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem 1rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.65rem;
+  padding: 0.9rem;
+}
+
+.hearing-form .field input,
+.hearing-form .field select,
+.hearing-form .field textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.5rem;
+}
+
+.hearing-form-notes {
+  grid-column: 1 / -1;
+}
+
+.hearing-form-actions {
+  grid-column: 1 / -1;
+}
+
+.hearing-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hearing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hearing-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  flex-wrap: wrap;
+}
+
+.hearing-main {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.hearing-notes {
+  margin-top: 0.2rem;
+  white-space: pre-wrap;
+}
+
+/* ---------- Case timeline (Phase 5.2) ---------- */
+
+.case-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0.2rem 0 0.2rem 0.9rem;
+  border-left: 2px solid var(--border, #d8dee9);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.timeline-event {
+  position: relative;
+  padding-left: 1.1rem;
+}
+
+.timeline-event-marker {
+  position: absolute;
+  left: -1.65rem;
+  top: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d8dee9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timeline-event-marker svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.timeline-event.is-upcoming .timeline-event-marker {
+  border-color: var(--accent, #2563eb);
+  color: var(--accent, #2563eb);
+}
+
+.timeline-event-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .hearing-form {
+    grid-template-columns: 1fr;
+  }
+
+  .hearing-item {
+    flex-direction: column;
+  }
+
+  .case-timeline {
+    padding-left: 0.6rem;
+  }
+
+  .timeline-event {
+    padding-left: 1.6rem;
+  }
+}
+
+/* ---------- Potentially missing documents (Phase 5.3) ---------- */
+
+.missing-docs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.missing-docs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.missing-doc-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  flex-wrap: wrap;
+}
+
+.missing-doc-main {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.missing-doc-icon-present {
+  color: #1a7f37;
+}
+
+.missing-doc-icon-missing {
+  color: #b45309;
+}
+
+/* ---------- Case report (Phase 5.4) ---------- */
+
+.report-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.report-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.report-section-title {
+  margin-bottom: 0.2rem;
+}
+
+.report-facts .report-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border, #d8dee9);
+}
+
+.report-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.report-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.report-docs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.report-doc {
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.6rem;
+  padding: 0.8rem 0.9rem;
+}
+
+.report-doc-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-bottom: 0.5rem;
+}
+
+.report-doc-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.report-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.report-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.report-chat-message {
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.6rem;
+  padding: 0.65rem 0.8rem;
+}
+
+.report-footer {
+  color: var(--muted, #5b6b7f);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .report-facts .report-fact {
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+}
+
+@media print {
+  @page {
+    margin: 1.8cm;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  .workspace {
+    display: block !important;
+    background: #fff !important;
+  }
+
+  .workspace-sidebar,
+  .no-print,
+  .header-actions,
+  .skip-link {
+    display: none !important;
+  }
+
+  .app-shell {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 1.1rem !important;
+  }
+
+  .panel,
+  .report-doc,
+  .report-chat-message {
+    border: none !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .report-section {
+    break-inside: avoid;
+  }
+
+  .report-doc,
+  .report-chat-message,
+  .report-row {
+    break-inside: avoid;
+  }
+
+  h1, h2, h3 {
+    break-after: avoid;
+  }
+
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}
+
+/* ---------- Client portal (Phase 6.2) ---------- */
+
+.portal-shell {
+  min-height: 100svh;
+  background: var(--paper);
+}
+
+.portal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.9rem clamp(1.5rem, 3.4vw, 3.5rem);
+  border-bottom: 1px solid var(--border, #d8dee9);
+  background: var(--surface, #fff);
+}
+
+.portal-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.portal-brand small {
+  display: block;
+  color: var(--muted, #5b6b7f);
+}
+
+.portal-header-user {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.portal-case-list,
+.portal-doc-list,
+.portal-hearing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.portal-case-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.65rem;
+  padding: 0.85rem 1rem;
+  text-decoration: none;
+  color: inherit;
+  background: var(--surface, #fff);
+}
+
+.portal-case-card:hover {
+  border-color: var(--accent, #2563eb);
+}
+
+.portal-hearing,
+.portal-doc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  flex-wrap: wrap;
+}
+
+.portal-doc-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.invite-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.invite-link-row {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.invite-link-row input {
+  flex: 1;
+  min-width: 220px;
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .portal-case-card {
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+}
+
+/* ============================================================
+   TrailDeck design system v2 � editorial legal-tech (Phase 7 redesign)
+   Palette: Archival Ivory / Deep Ink / Muted Burgundy / Olive Slate /
+   Warm Stone / Antique Brass. Type: Newsreader (display) + DM Sans (UI).
+   Shape: 12�18px major surfaces, compact controls smaller, pills only
+   for tags/status/filters. Signature: brass thread timeline + file-tab
+   navigation. This layer overrides the v1 tokens above by cascade order.
+   ============================================================ */
+
+:root {
+  --paper: #f6f2ea;
+  --paper-deep: #efe9dc;
+  --surface: #fffdf8;
+  --surface-muted: #f1ebdf;
+  --ink: #272925;
+  --ink-strong: #171916;
+  --ink-muted: #64665e;
+  --ink-soft: #8a8c82;
+  --olive: #78816a;
+  --olive-strong: #5f6a54;
+  --olive-deep: #454d3b;
+  --olive-tint: #edf0e4;
+  --forest: #272925;
+  --forest-soft: #34362f;
+  --cream: #f6f2ea;
+  --cream-muted: #b6b3a4;
+  --border: #ddd5c4;
+  --border-strong: #c9bfa9;
+  --burgundy: #713b45;
+  --burgundy-deep: #572c34;
+  --burgundy-tint: #f4e8e5;
+  --brass: #ad8957;
+  --brass-deep: #8a6d3f;
+  --brass-tint: #f4ead8;
+  --warm-stone: #d8d0c3;
+  --danger: #9b4136;
+  --success: #5f6a54;
+  --success-bg: #edf0e4;
+  --success-border: rgba(95, 106, 84, 0.28);
+  --warning: #8a6d3f;
+  --warning-bg: #f4ead8;
+  --ai: #713b45;
+  --ai-bg: #f4e8e5;
+  --ai-border: rgba(113, 59, 69, 0.25);
+  --font-sans: "DM Sans", "Aptos", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --shadow-soft: 0 1px 2px rgba(39, 41, 37, 0.04);
+  --shadow-lift: 0 10px 28px rgba(39, 41, 37, 0.09);
+}
+
+/* Editorial display typography */
+.page-title,
+.section-title,
+.landing-hero-title,
+.report-header .page-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.eyebrow {
+  color: var(--burgundy);
+  letter-spacing: 0.14em;
+}
+
+/* Surfaces: open panels, tonal change instead of boxes-within-boxes */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.stat-card {
+  border-radius: var(--radius-lg);
+  border-top: 3px solid var(--brass);
+  background: var(--surface);
+}
+
+.portal-case-card {
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+/* Buttons: burgundy pill primary, quiet stone secondary */
+.btn {
+  border-radius: var(--radius);
+  transition: background 160ms ease, border-color 160ms ease, transform 120ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: var(--burgundy);
+  border-color: var(--burgundy);
+  border-radius: 999px;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--burgundy-deep);
+  border-color: var(--burgundy-deep);
+}
+
+.btn-quiet {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  background: transparent;
+}
+
+.btn-quiet:hover:not(:disabled) {
+  border-color: var(--brass);
+  color: var(--burgundy-deep);
+}
+
+/* Pills reserved for tags / statuses / filters */
+.badge,
+.count-badge,
+.search-mode-toggle .btn {
+  border-radius: 999px;
+}
+
+/* Forms */
+.field input,
+.field select,
+.field textarea,
+.hearing-form .field input,
+.hearing-form .field select,
+.hearing-form .field textarea,
+.ask-field textarea,
+.invite-link-row input {
+  border-radius: var(--radius);
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  border-color: var(--brass);
+  outline: 2px solid var(--brass-tint);
+  outline-offset: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+/* Sidebar: deep ink with brass file-tab active state */
+.workspace-sidebar {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.workspace-sidebar .brand-name {
+  font-family: var(--font-display);
+  color: var(--cream);
+}
+
+.side-nav-link.active {
+  background: var(--burgundy);
+  border-radius: 999px;
+  box-shadow: inset 3px 0 0 var(--brass);
+}
+
+/* Timeline signature: brass thread + burgundy upcoming markers */
+.case-timeline {
+  border-left-color: var(--warm-stone);
+}
+
+.timeline-event-marker {
+  border-radius: 999px;
+  border-color: var(--brass);
+}
+
+.timeline-event.is-upcoming .timeline-event-marker {
+  background: var(--burgundy);
+  color: #fff;
+  border-color: var(--burgundy);
+}
+
+/* Page-entry motion (instant under prefers-reduced-motion) */
+@keyframes td-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+.app-shell {
+  animation: td-enter 240ms ease both;
+}
+
+/* Tables: hairline rows, no box treatment */
+.data-table td,
+.data-table th {
+  border-bottom-color: var(--border);
+}
+
+/* Landing polish */
+.landing-hero-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.landing-btn {
+  border-radius: 999px;
+}
+
+.landing-btn-light {
+  background: var(--burgundy);
+  border-color: var(--burgundy);
+  color: #fdf9f2 !important;
+}
+
+.landing-btn-light:hover {
+  background: var(--burgundy-deep) !important;
+}
+
+.landing-btn-outline-light {
+  border-radius: 999px;
+}
+
+/* ---------- Landing FAQ + policy drafts (redesign) ---------- */
+
+.landing-faq {
+  display: flex;
+  flex-direction: column;
+}
+
+.landing-faq details {
+  border-top: 1px solid var(--border);
+  padding: 0.9rem 0;
+}
+
+.landing-faq summary {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.landing-faq details p {
+  margin-top: 0.5rem;
+  max-width: 46rem;
+}
+
+.policy-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-width: 46rem;
+}
+
+.policy-body h2 {
+  font-family: var(--font-display);
+  margin-top: 0.8rem;
+}
+
+/* Redesign contrast fixes (verified via screenshots) */
+.landing-hero-actions .landing-btn-light {
+  background: var(--burgundy) !important;
+  border-color: var(--burgundy) !important;
+  color: #fdf9f2 !important;
+}
+
+.workspace-sidebar .side-nav-link {
+  color: var(--cream-muted);
+}
+
+.workspace-sidebar .side-nav-link:hover {
+  color: var(--cream);
+}
+
+.workspace-sidebar .btn-quiet {
+  color: var(--cream);
+  border-color: rgba(246, 242, 234, 0.4);
+}
+
+.workspace-sidebar .btn-quiet:hover:not(:disabled) {
+  color: #fff;
+  border-color: var(--cream);
+}
+
+/* Tasks + document requests (Phase 7) */
+.tasks-panel, .docreq-panel, .portal-requests-panel { display: flex; flex-direction: column; gap: 0.9rem; }
+.task-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.7rem; }
+.task-form, .docreq-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.9rem; background: var(--surface-muted); }
+.task-form-wide, .docreq-form-wide { grid-column: 1 / -1; }
+.task-list, .docreq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
+.task-item, .docreq-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.7rem 0.85rem; display: flex; flex-direction: column; gap: 0.45rem; background: var(--surface); }
+.task-main { display: flex; flex-direction: column; gap: 0.15rem; }
+.task-title-done { text-decoration: line-through; opacity: 0.65; }
+.task-desc { white-space: pre-wrap; }
+.docreq-head { display: flex; justify-content: space-between; gap: 0.7rem; flex-wrap: wrap; align-items: flex-start; }
+.docreq-submissions { list-style: none; margin: 0.3rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.docreq-submissions li { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+.docreq-actions { margin-top: 0.2rem; }
+.docreq-reject-form { display: flex; flex-direction: column; gap: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.6rem; }
+.portal-request-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.7rem; }
+.portal-request-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.4rem; background: var(--surface); }
+.portal-request-head { display: flex; justify-content: space-between; gap: 0.7rem; flex-wrap: wrap; align-items: flex-start; }
+.portal-request-reason { color: var(--burgundy-deep); font-weight: 600; }
+.portal-request-submissions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.portal-request-submissions li { display: flex; gap: 0.45rem; align-items: flex-start; }
+.portal-upload-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 0.3rem; }
+@media (max-width: 640px) { .task-form, .docreq-form { grid-template-columns: 1fr; } }

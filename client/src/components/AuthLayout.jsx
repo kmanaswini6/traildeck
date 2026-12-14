@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { FileSearch, LockKeyhole, Users } from "lucide-react";
+import { FileSearch, LockKeyhole, Users } from "../components/icons.jsx";
 
 export default function AuthLayout({ children }) {
   return (

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "../../components/icons.jsx";
 import ProductPreview from "./ProductPreview.jsx";
 
 export default function LandingHero() {
@@ -25,17 +25,21 @@ export default function LandingHero() {
             every fact back to its source.
           </p>
           <div className="landing-hero-actions">
-            <Link to="/login" className="landing-btn landing-btn-light">
-              Sign in
+            <Link to="/login?role=lawyer" className="landing-btn landing-btn-light">
+              Lawyer Login
               <ArrowRight aria-hidden="true" />
             </Link>
+            <Link to="/login?role=client" className="landing-btn landing-btn-outline-light">
+              Client Login
+            </Link>
             <Link to="/register" className="landing-btn landing-btn-outline-light">
-              Get started
+              Get started as a lawyer
             </Link>
           </div>
           <p className="landing-hero-note">
             <ShieldCheck aria-hidden="true" />
-            Lawyer workspaces are private and role-isolated. Client accounts are created here.
+            Lawyer workspaces are private and role-isolated. Client portal accounts are
+            created by invitation from your lawyer.
           </p>
         </div>
 

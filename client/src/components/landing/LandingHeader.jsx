@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "../../components/icons.jsx";
 
 export default function LandingHeader() {
   return (
@@ -17,7 +17,8 @@ export default function LandingHeader() {
         </nav>
 
         <div className="landing-header-actions">
-          <Link to="/login" className="landing-btn landing-btn-ghost">Sign in</Link>
+          <Link to="/login?role=lawyer" className="landing-btn landing-btn-ghost">Lawyer Login</Link>
+          <Link to="/login?role=client" className="landing-btn landing-btn-ghost">Client Login</Link>
           <Link to="/register" className="landing-btn landing-btn-small">
             Get started
             <ArrowUpRight aria-hidden="true" />

@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
-} from "lucide-react";
+} from "../../components/icons.jsx";
 
 const FEATURES = [
   {

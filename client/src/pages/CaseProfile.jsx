@@ -11,12 +11,18 @@ import {
   Sparkles,
   Trash2,
   Users,
-} from "lucide-react";
+} from "../components/icons.jsx";
 import { ApiError } from "../api.js";
 import { deleteCase, getCase, getCaseIntelligence } from "../casesApi.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import OperationNotice from "../components/OperationNotice.jsx";
 import DocumentsSection from "../components/DocumentsSection.jsx";
+import AskCasePanel from "../components/AskCasePanel.jsx";
+import HearingsSection from "../components/HearingsSection.jsx";
+import TimelineSection from "../components/TimelineSection.jsx";
+import MissingDocumentsSection from "../components/MissingDocumentsSection.jsx";
+import TasksSection from "../components/TasksSection.jsx";
+import DocumentRequestsSection from "../components/DocumentRequestsSection.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { PageSkeleton } from "../components/Skeletons.jsx";
 import {
@@ -78,6 +84,8 @@ export default function CaseProfile() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
+  const [askRefreshKey, setAskRefreshKey] = useState(0);
+  const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
   const [caseIntel, setCaseIntel] = useState(null);
   const [intelLoading, setIntelLoading] = useState(true);
   const [intelError, setIntelError] = useState("");
@@ -240,6 +248,10 @@ export default function CaseProfile() {
           </div>
         </div>
         <div className="header-actions">
+          <Link to={`/cases/${id}/report`} className="btn btn-quiet">
+            <FileText aria-hidden="true" />
+            Case report
+          </Link>
           <Link to={`/cases/${id}/edit`} className="btn btn-quiet">
             <Pencil aria-hidden="true" />
             Edit
@@ -258,7 +270,34 @@ export default function CaseProfile() {
           <DocumentsSection
             ref={documentsRef}
             caseId={id}
-            onIntelligenceChange={loadIntelligence}
+            onIntelligenceChange={() => {
+              loadIntelligence();
+              setAskRefreshKey((n) => n + 1);
+              setTimelineRefreshKey((n) => n + 1);
+            }}
+          />
+
+          <MissingDocumentsSection caseId={id} refreshKey={askRefreshKey} />
+
+          <TasksSection fixedCaseId={id} />
+
+          <DocumentRequestsSection caseId={id} />
+
+          <AskCasePanel
+            caseId={id}
+            refreshKey={askRefreshKey}
+            onSourceClick={handleSourceDocumentClick}
+          />
+
+          <HearingsSection
+            caseId={id}
+            onChanged={() => setTimelineRefreshKey((n) => n + 1)}
+          />
+
+          <TimelineSection
+            caseId={id}
+            refreshKey={timelineRefreshKey}
+            onSourceClick={handleSourceDocumentClick}
           />
 
           <section className="panel case-intelligence-panel" aria-label="Case intelligence">
