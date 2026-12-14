@@ -15,6 +15,9 @@ export const DOCUMENT_SELECT = {
   failedAt: true,
   failureCount: true,
   error: true,
+  indexStatus: true,
+  indexedAt: true,
+  sharedWithClient: true,
   createdAt: true,
   updatedAt: true,
 };

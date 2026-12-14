@@ -9,8 +9,10 @@ import {
   RUN_ID,
 } from "../test-support/realDb.js";
 
-// NOT RUN without explicit approval. Creates one unique CLIENT user in the
-// configured development database and leaves it there for later inspection.
+// NOT RUN without explicit approval. Creates one unique LAWYER user via
+// public registration in the configured development database and deletes it
+// afterwards. (Phase 6.1: public registration creates LAWYER accounts only;
+// CLIENT portal accounts come from invitation acceptance.)
 const email = `integration-${RUN_ID}@traildeck.local`;
 const password = `Integration-${RUN_ID}-Pass!`;
 let registered;
@@ -35,8 +37,8 @@ afterAll(async () => {
 });
 
 describe("real database authentication", () => {
-  it("stores a CLIENT with a bcrypt hash and never exposes credentials", async () => {
-    expect(registered.user.role).toBe("CLIENT");
+  it("stores a LAWYER with a bcrypt hash and never exposes credentials", async () => {
+    expect(registered.user.role).toBe("LAWYER");
     expect(registered.user.email).toBe(email);
     expect(JSON.stringify(registered)).not.toContain("passwordHash");
     expect(JSON.stringify(registered)).not.toContain(password);
@@ -45,7 +47,7 @@ describe("real database authentication", () => {
       where: { email },
       select: { passwordHash: true, role: true },
     });
-    expect(stored.role).toBe("CLIENT");
+    expect(stored.role).toBe("LAWYER");
     expect(stored.passwordHash).not.toBe(password);
     expect(await bcryptjs.compare(password, stored.passwordHash)).toBe(true);
   });
@@ -58,7 +60,7 @@ describe("real database authentication", () => {
 
     const payload = jwt.verify(loginBody.token, process.env.JWT_SECRET);
     expect(payload.sub).toBe(registered.user.id);
-    expect(payload.role).toBe("CLIENT");
+    expect(payload.role).toBe("LAWYER");
 
     const me = await request(app)
       .get("/api/auth/me")
@@ -105,10 +107,32 @@ describe("real database authentication", () => {
   });
 
   it("denies a CLIENT role access to lawyer-only client routes", async () => {
-    const response = await request(app)
-      .get("/api/clients")
-      .set("Authorization", `Bearer ${loginBody.token}`);
-    expect(response.status).toBe(403);
-    expect(response.body.error.code).toBe("FORBIDDEN");
+    // A DB-created CLIENT (as invitation acceptance produces) must be
+    // refused by lawyer-only routes.
+    const clientEmail = `integration-client-${RUN_ID}@traildeck.local`;
+    const clientPassword = `Client-${RUN_ID}-Pass!`;
+    await prisma.user.create({
+      data: {
+        name: "Integration Portal Client",
+        email: clientEmail,
+        passwordHash: await bcryptjs.hash(clientPassword, 10),
+        role: "CLIENT",
+      },
+    });
+    try {
+      const login = await request(app)
+        .post("/api/auth/login")
+        .send({ email: clientEmail, password: clientPassword });
+      expect(login.status).toBe(200);
+      expect(login.body.user.role).toBe("CLIENT");
+
+      const response = await request(app)
+        .get("/api/clients")
+        .set("Authorization", `Bearer ${login.body.token}`);
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe("FORBIDDEN");
+    } finally {
+      await prisma.user.deleteMany({ where: { email: clientEmail } });
+    }
   });
 });

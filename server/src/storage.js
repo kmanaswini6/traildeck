@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -108,6 +109,36 @@ export async function createPresignedDownloadUrl({ objectKey, originalName, mime
       ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(originalName)}`,
     }),
     { expiresIn: URL_EXPIRY_SECONDS }
+  );
+}
+
+// Metadata for an existing object (server-side quarantine checks). Throws
+// a UPLOAD_NOT_FOUND-coded error when the key does not exist.
+export async function getStorageObjectMetadata(objectKey) {
+  const { client, bucket } = getStorage();
+  try {
+    const metadata = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
+    return { size: metadata.ContentLength ?? null, mimeType: metadata.ContentType ?? null };
+  } catch (err) {
+    if (err?.$metadata?.httpStatusCode === 404 || err?.name === "NotFound" || err?.name === "NoSuchKey") {
+      const notFound = new Error("Stored object was not found.");
+      notFound.code = "UPLOAD_NOT_FOUND";
+      throw notFound;
+    }
+    throw err;
+  }
+}
+
+// Server-side copy used when a quarantined submission is accepted into the
+// normal case document collection (quarantine/ -> cases/<caseId>/...).
+export async function copyStorageObject(sourceKey, destinationKey) {
+  const { client, bucket } = getStorage();
+  await client.send(
+    new CopyObjectCommand({
+      Bucket: bucket,
+      CopySource: `/${bucket}/${sourceKey}`,
+      Key: destinationKey,
+    })
   );
 }
 

@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
@@ -7,6 +8,8 @@ import {
   validationDetails,
 } from "../errors.js";
 import { requireAuth, requireRole } from "../auth.js";
+import { authRateLimiter } from "../rateLimit.js";
+import { audit } from "../audit.js";
 import { toOrderBy, toPageMeta } from "../pagination.js";
 import {
   CLIENT_SELECT,
@@ -118,7 +121,8 @@ router.get("/:id", async (req, res, next) => {
     if (!client) {
       return sendError(res, 404, "NOT_FOUND", "Client not found.");
     }
-    return res.status(200).json({ client });
+    const { userId, ...profile } = client;
+    return res.status(200).json({ client: { ...profile, portalActive: Boolean(userId) } });
   } catch (err) {
     return next(err);
   }
@@ -205,6 +209,74 @@ router.delete("/:id", async (req, res, next) => {
       }
       throw err;
     }
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/clients/:id/invite — create a one-time client-portal invitation.
+// The plaintext token is returned exactly once; only its SHA-256 hash is
+// stored. Creating a new invitation revokes (marks used) older unused ones.
+router.post("/:id/invite", authRateLimiter, async (req, res, next) => {
+  try {
+    const id = clientIdParam.safeParse(req.params.id);
+    if (!id.success) {
+      return sendError(
+        res,
+        400,
+        "VALIDATION_ERROR",
+        "Invalid client id.",
+        validationDetails(id.error)
+      );
+    }
+
+    const client = await prisma.client.findFirst({
+      where: { id: id.data, lawyerId: req.userId },
+      select: { id: true, email: true, userId: true },
+    });
+    if (!client) {
+      return sendError(res, 404, "NOT_FOUND", "Client not found.");
+    }
+    if (client.userId) {
+      return sendError(
+        res,
+        409,
+        "CLIENT_ALREADY_LINKED",
+        "This client already has a portal account."
+      );
+    }
+    if (!client.email) {
+      return sendError(
+        res,
+        400,
+        "VALIDATION_ERROR",
+        "Add an email address to the client before inviting them."
+      );
+    }
+
+    const now = new Date();
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+    const invite = await prisma.$transaction(async (tx) => {
+      await tx.clientInvite.updateMany({
+        where: { clientId: client.id, usedAt: null },
+        data: { usedAt: now },
+      });
+      return tx.clientInvite.create({
+        data: { clientId: client.id, lawyerId: req.userId, tokenHash, expiresAt },
+        select: { id: true, clientId: true, expiresAt: true, createdAt: true },
+      });
+    });
+
+    await audit(req, { action: "INVITE_CREATED", resourceType: "Client", resourceId: client.id });
+    return res.status(201).json({
+      invite,
+      token,
+      acceptPath: `/accept-invite?token=${token}`,
+      expiresAt: invite.expiresAt,
+    });
   } catch (err) {
     return next(err);
   }

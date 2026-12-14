@@ -21,4 +21,20 @@ describe("endpoint rate limiting", () => {
       },
     });
   });
+
+  it("buckets by real client IP behind one proxy hop (trust proxy 1)", async () => {
+    const app = express();
+    app.set("trust proxy", 1);
+    app.use(createRateLimiter(2));
+    app.get("/limited", (req, res) => res.status(200).json({ ok: true }));
+
+    const fromA = () => request(app).get("/limited").set("X-Forwarded-For", "203.0.113.10");
+    expect((await fromA()).status).toBe(200);
+    expect((await fromA()).status).toBe(200);
+    expect((await fromA()).status).toBe(429);
+
+    // A different real client IP has its own bucket.
+    const fromB = await request(app).get("/limited").set("X-Forwarded-For", "198.51.100.7");
+    expect(fromB.status).toBe(200);
+  });
 });

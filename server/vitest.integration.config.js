@@ -6,8 +6,10 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.integration.test.js"],
-    testTimeout: 30000,
-    hookTimeout: 30000,
+    // Neon round-trips occasionally spike (observed 10-30s); hooks that
+    // upload + index fixtures need headroom. Assertions are unchanged.
+    testTimeout: 120000,
+    hookTimeout: 120000,
     // Each file creates its own Prisma client/engine. Running multiple files
     // concurrently against Neon has crashed a Windows worker, so keep this
     // suite sequential.

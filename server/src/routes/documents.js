@@ -1,9 +1,11 @@
 import { Router } from "express";
+import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { sendError, validationDetails } from "../errors.js";
 import { storageWriteRateLimiter } from "../rateLimit.js";
 import { requireAuth, requireRole } from "../auth.js";
+import { audit } from "../audit.js";
 import { caseIdParam } from "../cases.js";
 import {
   completeUploadSchema,
@@ -93,6 +95,7 @@ router.post("/complete", storageWriteRateLimiter, async (req, res, next) => {
         },
         select: DOCUMENT_SELECT,
       });
+      await audit(req, { action: "DOCUMENT_UPLOADED", resourceType: "Document", resourceId: document.id });
       return res.status(201).json({ document });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -143,7 +146,49 @@ router.get("/:documentId/download", async (req, res, next) => {
     });
     if (!document) return sendError(res, 404, "NOT_FOUND", "Document not found.");
     const downloadUrl = await createPresignedDownloadUrl(document);
+    await audit(req, { action: "DOCUMENT_DOWNLOADED", resourceType: "Document", resourceId: document.id ?? parsed.data });
     return res.status(200).json({ downloadUrl, expiresIn: STORAGE_URL_EXPIRY_SECONDS });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+const sharingSchema = z.object({ sharedWithClient: z.boolean() });
+
+// PATCH /api/cases/:caseId/documents/:documentId/sharing
+// Case ownership is already enforced by requireOwnedCase above. Only the
+// boolean flag is returned — never storage keys or internal metadata.
+router.patch("/:documentId/sharing", async (req, res, next) => {
+  try {
+    const parsedId = documentIdParam.safeParse(req.params.documentId);
+    if (!parsedId.success) {
+      return sendError(res, 400, "VALIDATION_ERROR", "Invalid document id.", validationDetails(parsedId.error));
+    }
+    const parsed = sharingSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return sendError(res, 400, "VALIDATION_ERROR", "Invalid request body.", validationDetails(parsed.error));
+    }
+
+    const document = await prisma.document.findFirst({
+      where: { id: parsedId.data, caseId: req.caseId },
+      select: { id: true },
+    });
+    if (!document) return sendError(res, 404, "NOT_FOUND", "Document not found.");
+
+    const updated = await prisma.document.update({
+      where: { id: document.id },
+      data: { sharedWithClient: parsed.data.sharedWithClient },
+      select: { id: true, sharedWithClient: true },
+    });
+    await audit(req, {
+      action: updated.sharedWithClient ? "DOCUMENT_SHARING_ENABLED" : "DOCUMENT_SHARING_REVOKED",
+      resourceType: "Document",
+      resourceId: updated.id,
+    });
+    return res.status(200).json({
+      documentId: updated.id,
+      sharedWithClient: updated.sharedWithClient,
+    });
   } catch (err) {
     return next(err);
   }

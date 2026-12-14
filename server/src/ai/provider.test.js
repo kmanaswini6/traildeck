@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildSummaryPrompt,
   FallbackProvider,
@@ -95,5 +95,27 @@ describe("provider behaviour", () => {
       success: false,
       error: "EMPTY_RESPONSE",
     });
+  });
+});
+
+describe("GeminiProvider message normalization", () => {
+  it("converts { role, content } messages into SDK Part shape", async () => {
+    const provider = new GeminiProvider({ GEMINI_API_KEY: "test-key" });
+    const generateContent = vi
+      .fn()
+      .mockResolvedValue({ text: '{"answer":"ok","citations":[]}' });
+    provider.client = { models: { generateContent } };
+
+    const result = await provider.generateContent([{ role: "user", content: "hello" }]);
+
+    expect(result.success).toBe(true);
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    const contents = generateContent.mock.calls[0][0].contents;
+    expect(contents).toEqual([{ role: "user", parts: [{ text: "hello" }] }]);
+  });
+
+  it("defaults to gemini-3.5-flash-lite", () => {
+    const provider = new GeminiProvider({ GEMINI_API_KEY: "test-key" });
+    expect(provider.model).toBe("gemini-3.5-flash-lite");
   });
 });

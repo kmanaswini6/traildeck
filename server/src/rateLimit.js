@@ -20,3 +20,6 @@ export const storageWriteRateLimiter = createRateLimiter();
 export const processingRateLimiter = createRateLimiter(60);
 export const aiRateLimiter = createRateLimiter(30);
 export const searchRateLimiter = createRateLimiter(120);
+// Public invite acceptance is a credential-like surface: much stricter.
+export const acceptInviteRateLimiter = createRateLimiter(10);
+export const clientUploadRateLimiter = createRateLimiter(30);

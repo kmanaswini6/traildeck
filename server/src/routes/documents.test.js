@@ -18,6 +18,7 @@ vi.mock("../prisma.js", () => ({
       create: vi.fn(),
       findMany: vi.fn(),
       findFirst: vi.fn(),
+      update: vi.fn(),
       delete: vi.fn(),
     },
   },
@@ -305,5 +306,51 @@ describe("document listing, download, and deletion", () => {
     expectErrorShape(res, 500, "INTERNAL_ERROR");
     expect(JSON.stringify(res.body)).not.toContain("simulated-s3-delete-failure");
     expect(prisma.document.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /api/cases/:caseId/documents/:documentId/sharing", () => {
+  const sharingUrl = `/api/cases/${caseId}/documents/${documentId}/sharing`;
+
+  it("toggles sharedWithClient and returns only id + flag", async () => {
+    prisma.document.findFirst.mockResolvedValue({ id: documentId });
+    prisma.document.update.mockResolvedValue({ id: documentId, sharedWithClient: true });
+
+    const res = await request(app)
+      .patch(sharingUrl)
+      .set("Authorization", `Bearer ${lawyerAToken}`)
+      .send({ sharedWithClient: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ documentId, sharedWithClient: true });
+    expect(JSON.stringify(res.body)).not.toContain("objectKey");
+  });
+
+  it("validates the boolean body", async () => {
+    const res = await request(app)
+      .patch(sharingUrl)
+      .set("Authorization", `Bearer ${lawyerAToken}`)
+      .send({ sharedWithClient: "yes" });
+    expectErrorShape(res, 400, "VALIDATION_ERROR");
+    expect(prisma.document.update).not.toHaveBeenCalled();
+  });
+
+  it("404s for another lawyer's case via ownership middleware", async () => {
+    prisma.case.findFirst.mockResolvedValue(null);
+    const res = await request(app)
+      .patch(sharingUrl)
+      .set("Authorization", `Bearer ${lawyerBToken}`)
+      .send({ sharedWithClient: true });
+    expectErrorShape(res, 404, "NOT_FOUND");
+  });
+
+  it("404s when the document is not in the case", async () => {
+    prisma.document.findFirst.mockResolvedValue(null);
+    const res = await request(app)
+      .patch(sharingUrl)
+      .set("Authorization", `Bearer ${lawyerAToken}`)
+      .send({ sharedWithClient: true });
+    expectErrorShape(res, 404, "NOT_FOUND");
+    expect(prisma.document.update).not.toHaveBeenCalled();
   });
 });
