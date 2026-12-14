@@ -1,152 +1,211 @@
 # TrailDeck
 
-Legal case and document tracking platform with AI document intelligence,
-case-scoped RAG answers, semantic search, hearings, tasks, document
-requests, a lawyer dashboard, a restricted client portal, and printable
-case reports.
+**A smarter way to manage legal cases, documents, and client communication.**
 
-**Not legal advice:** TrailDeck organizes records and summarizes what
-documents say. AI-generated content is labelled, extracted content is
-marked for verification, and nothing in the app assesses legal merit,
-completeness, or strategy. Always verify against source documents.
+TrailDeck is a legal case management platform built to help lawyers keep their cases, documents, hearings, and client interactions organized in one place.
 
-## Features
+It combines everyday case-management tools with AI-powered document summaries and case-specific search, making it easier to find relevant information without manually going through every document.
 
-- **Cases & clients**: lawyer-owned clients/cases with strict per-lawyer
-  isolation; clients can be invited to a restricted portal account.
-- **Documents**: direct-to-storage uploads (magic-byte verified),
-  PDF/TXT text extraction, heuristic structured facts/dates, AI summaries,
-  processing status with crash recovery (heartbeat + stale reclaim).
-- **Semantic indexing**: deterministic chunking (~1000 chars, 150 overlap),
-  Gemini embeddings (`gemini-embedding-001`, 768 dims, pgvector), atomic
-  re-indexing.
-- **Ask Your Case (RAG)**: grounded answers over one case's indexed
-  documents with validated citations, a tuned similarity threshold, an
-  explicit not-found path, and persisted chat history.
-- **Search**: keyword search plus semantic (vector) search across a
-  lawyer's own cases.
-- **Hearings**: CRUD with status tracking, upcoming/past views.
-- **Tasks**: priorities, due dates and completion workflow, with
-  overdue/today/high-priority buckets on the dashboard.
-- **Document requests**: lawyer-requested client uploads land in a
-  quarantine prefix, are verified and malware-scanned (fail-closed when
-  no scanner is configured), then accepted into the case as a private
-  document or rejected with a reason for replacement.
-- **Timeline**: case creation, uploads, hearings, and extracted dates
-  ("Extracted, verify") on one chronological line.
-- **Dashboard**: real counts, upcoming hearings, recent cases/documents/
-  AI activity, and potentially-missing-document indicators (deterministic
-  configured expectations — an organizational aid, not a legal claim).
-- **Case report**: printable, provenance-labelled report per case.
-- **Client portal**: invite-only CLIENT accounts see only their cases,
-  scheduled hearings (date/court/purpose), explicitly shared documents,
-  and their own document requests.
+> **Note:** TrailDeck is an academic software project, not a legal advisory system. AI-generated information and extracted details should always be checked against the original documents.
 
-## Tech stack
+## What can you do with TrailDeck?
 
-| Layer | Technology |
+- **Manage cases and clients** – Create cases, maintain client records, and keep case-related information organized.
+- **Upload and manage documents** – Store case documents, extract text from supported PDFs and text files, and generate AI-powered summaries.
+- **Ask questions about a case** – Ask questions in natural language and get answers grounded in that case's indexed documents, with source citations.
+- **Find documents faster** – Search across your cases using keywords or semantic search.
+- **Track hearings and tasks** – Manage hearing dates, task priorities, deadlines, and completion status.
+- **Keep track of case activity** – View important events, document uploads, hearings, and extracted dates through a chronological timeline.
+- **Work with clients** – Invite clients to a restricted portal where they can view their cases, access shared documents, and respond to document requests.
+- **Request documents from clients** – Send document requests, review submitted files, and accept or reject them.
+- **Generate case reports** – View and print organized reports containing case details, documents, hearings, and activity history.
+
+## Built with
+
+| Area | Technologies |
 |---|---|
-| Frontend | React 19, Vite 8, React Router, Tailwind CSS 4, custom SVG icons |
-| Backend | Node.js (ES modules), Express 5, Zod, Helmet, express-rate-limit |
-| Database | PostgreSQL (Neon) + Prisma ORM + pgvector |
-| AI | Google Gemini (`@google/genai`): summaries/answers + embeddings |
-| Storage | Neon S3-compatible bucket, presigned URLs (300s) |
-| Auth | JWT (HS256) + bcryptjs; rotating refresh-token cookie sessions (15m access / 7d refresh); SHA-256-hashed invitations and refresh tokens; append-only audit log |
-| Hosting | Vercel (frontend), Render (backend), Neon (data) |
+| Frontend | React 19, Vite, React Router, Tailwind CSS 4 |
+| Backend | Node.js, Express 5 |
+| Database | PostgreSQL, Neon, Prisma ORM, pgvector |
+| AI integration | Google Gemini API |
+| Authentication | JWT, bcryptjs, rotating refresh-token sessions |
+| File storage | Neon S3-compatible object storage |
+| Validation and security | Zod, Helmet, express-rate-limit |
 
-## Architecture
+## How the application works
 
-See `docs/architecture.md` (layers, ER diagram, request flows, RAG/storage
-design decisions), `docs/api.md` (complete API reference),
-`docs/security.md` (authorization matrix and known limitations),
-`docs/project-structure.md` (repository navigation guide), and
-`docs/eval/` (evaluation evidence). Viva preparation: `docs/viva.md`.
+TrailDeck has two main user roles:
 
-## Setup
+**Lawyer**
+- Manages clients and cases.
+- Uploads and reviews documents.
+- Uses AI summaries, case-based questions, and semantic search.
+- Tracks hearings, tasks, and document requests.
+- Generates printable case reports.
 
-Prerequisites: Node ≥22, a Neon Postgres database (with pgvector available),
-a Gemini API key (optional locally — AI features degrade gracefully without
-one), and a Neon storage bucket (optional locally — document features need it).
+**Client**
+- Accesses the application through an invitation.
+- Views only their associated cases.
+- Checks scheduled hearings.
+- Downloads documents explicitly shared by their lawyer.
+- Uploads documents in response to requests.
 
-```powershell
-# Backend
+Client and lawyer access is separated through server-side authorization checks.
+
+## A closer look at the AI features
+
+TrailDeck uses Google Gemini for document summaries, question answering, and embeddings.
+
+For case-based question answering, the application uses a Retrieval-Augmented Generation (RAG) approach:
+
+1. Extract text from supported documents.
+2. Split the text into smaller overlapping chunks.
+3. Generate vector embeddings and store them in PostgreSQL using pgvector.
+4. Retrieve relevant chunks when a question is asked.
+5. Generate an answer using the retrieved case documents.
+6. Return the answer with validated source citations.
+
+The retrieval process is scoped to the selected case. When sufficient supporting evidence is unavailable, the application can return a not-found response instead of generating an unsupported answer.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 22 or later
+- PostgreSQL database (Neon recommended)
+- Gemini API key (for AI features)
+- Neon-compatible object storage (for document storage)
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/kmanaswini6/traildeck.git
+cd traildeck
+```
+
+### 2. Set up the backend
+
+```bash
 cd server
-copy .env.example .env   # fill DATABASE_URL, DIRECT_URL, JWT_SECRET, ...
 npm install
-npx prisma migrate deploy
-npm run dev              # http://localhost:5000 (node --watch) or npm start
-
-# Frontend (new terminal)
-cd client
-copy .env.example .env   # VITE_API_URL=http://localhost:5000
-npm install
-npm run dev              # http://localhost:5173
 ```
 
-Seed a demo lawyer/client/case (password comes from your env, never a
-default): `cd server; npx prisma db seed`.
-
-## Environment variables
-
-Server (names only — never commit values): `DATABASE_URL` (pooled),
-`DIRECT_URL` (migrations), `JWT_SECRET` (≥32 random chars),
-`JWT_EXPIRES_IN`, `CLIENT_URL` (exact frontend origin), `NODE_ENV`,
-`PORT` (local only; Render assigns it), `GEMINI_API_KEY`,
-`GEMINI_MODEL` (summary/answer model), `GEMINI_EMBEDDING_MODEL`,
-`RAG_MAX_COSINE_DISTANCE`, `SEMANTIC_SEARCH_MAX_COSINE_DISTANCE`,
-`NEON_STORAGE_ENDPOINT/REGION/BUCKET/ACCESS_KEY_ID/SECRET_ACCESS_KEY`,
-`VIRUS_SCANNER_*` (malware scanner; uploads fail closed when unset),
-and seed-only `SEED_LAWYER_EMAIL`, `SEED_LAWYER_PASSWORD`,
-`SEED_INTEGRATION_LAWYERS` (dev test fixtures — never production).
-
-Client: `VITE_API_URL` (build-time; redeploy to change).
-
-## Run & test
+Create your environment file:
 
 ```powershell
-cd server; npm test                                        # mocked unit/route suite
-cd server; npx vitest run --config vitest.integration.config.js  # real dev DB (writes RUN_ID records, cleans up)
-cd client; npm run lint; npm run build
-cd server; node scripts/spike-embeddings.js --apply        # live embedding spike (synthetic data)
-cd server; node scripts/evaluate-rag.js                    # live RAG evaluation (synthetic data)
+copy .env.example .env
 ```
 
-## Deployment
+Configure the required database credentials and application secrets in `server/.env`.
 
-See `docs/deployment.md` for the exact runbook (Neon project/bucket →
-baseline-or-deploy migrations → Render Free backend → Vercel frontend →
-CORS/env wiring order → demo seed → smoke tests → rollback). Production
-deployment is an explicit owner action; nothing deploys automatically.
+Run database migrations:
 
-## Limitations
+```bash
+npx prisma migrate deploy
+```
 
-- JWTs live in `sessionStorage` (XSS-sensitive; mitigated by CSP, not
-  eliminated — see `docs/security.md`), mirrored alongside the HttpOnly
-  refresh-token cookie session.
-- Rate limits are in-memory per instance; the backend runs as a single
-  Render instance. No distributed (Redis) store is configured.
-- Client document uploads fail closed (503) until a malware scanner is
-  installed and configured (`VIRUS_SCANNER_*`); no scanner is configured
-  in any environment yet.
-- No password-reset flow or lawyer MFA yet.
-- Gemini free-tier terms may allow data use for product improvement —
-  use paid keys for real matters.
-- Scanned PDFs need a text layer (no OCR); DOC/DOCX/images are stored but
-  not text-extracted.
-- Orphaned uploads need the manual sweeper:
-  `node scripts/cleanup-orphaned-uploads.js` (dry-run default).
-- AI summaries/answers are interpretations requiring verification against
-  source documents; the app never presents them as legal advice.
+Start the backend:
 
-## Security notes
+```bash
+npm run dev
+```
 
-- Keep local `.env` files out of version control.
-- Use your own strong `JWT_SECRET`; never use example values as real credentials.
-- Do not commit database passwords, API keys, cloud credentials, or real user data.
-- Do not use this system with real confidential client information until the
-  production blockers in `docs/security.md` are cleared (scanner, paid AI
-  configuration, production hardening review).
+The backend runs at `http://localhost:5000` by default.
 
-## Author
+### 3. Set up the frontend
 
-**Manaswini Kolantla** — B.Tech Computer Science and Engineering student.
+Open another terminal:
+
+```bash
+cd client
+npm install
+```
+
+Create the frontend environment file:
+
+```powershell
+copy .env.example .env
+```
+
+Set the backend URL:
+
+```env
+VITE_API_URL=http://localhost:5000
+```
+
+Start the frontend:
+
+```bash
+npm run dev
+```
+
+The application will be available at `http://localhost:5173`.
+
+### 4. Demo data
+
+A database seed command is available:
+
+```bash
+cd server
+npx prisma db seed
+```
+
+Configure the required seed credentials in the backend environment before running it.
+
+## Testing
+
+The project includes unit, route, and integration tests.
+
+Run backend tests:
+
+```bash
+cd server
+npm test
+```
+
+Run integration tests against your development database:
+
+```bash
+npx vitest run --config vitest.integration.config.js
+```
+
+Check the frontend:
+
+```bash
+cd client
+npm run lint
+npm run build
+```
+
+## Project documentation
+
+For more information about the implementation:
+
+- [Architecture](docs/architecture.md)
+- [API Reference](docs/api.md)
+- [Security and Authorization](docs/security.md)
+- [Project Structure](docs/project-structure.md)
+- [Deployment Guide](docs/deployment.md)
+- [RAG Evaluation](docs/eval/)
+- [Viva Preparation](docs/viva.md)
+
+## Current limitations
+
+- Text extraction supports PDF and TXT files; OCR is not implemented.
+- DOC, DOCX, and image files can be stored but are not text-extracted.
+- Client document uploads remain disabled until a malware scanner is configured.
+- Rate limiting currently uses an in-memory store.
+- Password reset and multi-factor authentication are not implemented.
+- Gemini free-tier terms may permit data use for product improvement. Do not upload confidential legal documents using an unsuitable API configuration.
+- AI-generated summaries and answers require human verification.
+
+See [docs/security.md](docs/security.md) before considering real-world use.
+
+## Project status
+
+TrailDeck is an academic full-stack engineering project developed as part of a B.Tech Computer Science and Engineering programme.
+
+The project focuses on combining case management, secure document workflows, database design, AI-powered information retrieval, and role-based access control into one application.
+
+**Developed by Manaswini Kolantla**  
+B.Tech – Computer Science and Engineering
