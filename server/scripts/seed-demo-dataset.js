@@ -17,6 +17,7 @@
 
 import "dotenv/config";
 import { createHash, randomBytes } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import bcryptjs from "bcryptjs";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { prisma } from "../src/prisma.js";
@@ -73,9 +74,57 @@ const TEXTS = {
   ].join("\n\n"),
 };
 
-const FAKE_SCANNED_PDF = Buffer.from(
-  "%PDF-1.4\n% Synthetic scanned-style document with no text layer (demo seed).\n1 0 obj\n<<>>\nendobj\ntrailer <<>>\n%%EOF\n"
-);
+// Minimal VALID one-page image-only PDF with no text layer: simulates a
+// scanned page so the extraction pipeline returns NO_TEXT_FOUND (needs OCR)
+// instead of failing to parse. Built with a correct xref table; the only
+// content is a 4x4 grayscale image drawn by the page content stream.
+function buildScannedPdf() {
+  const imageStream = deflateSync(Buffer.alloc(4 * 4, 128));
+  const content = Buffer.from("q\n200 0 0 200 100 200 cm\n/Im1 Do\nQ\n", "latin1");
+  const bodies = [
+    Buffer.from("<< /Type /Catalog /Pages 2 0 R >>", "latin1"),
+    Buffer.from("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "latin1"),
+    Buffer.from(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>",
+      "latin1"
+    ),
+    Buffer.concat([
+      Buffer.from(`<< /Length ${content.length} >>\nstream\n`, "latin1"),
+      content,
+      Buffer.from("\nendstream", "latin1"),
+    ]),
+    Buffer.concat([
+      Buffer.from(
+        `<< /Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${imageStream.length} >>\nstream\n`,
+        "latin1"
+      ),
+      imageStream,
+      Buffer.from("\nendstream", "latin1"),
+    ]),
+  ];
+  const header = Buffer.from("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", "latin1");
+  const chunks = [header];
+  const offsets = [];
+  let offset = header.length;
+  bodies.forEach((body, i) => {
+    offsets.push(offset);
+    const obj = Buffer.concat([
+      Buffer.from(`${i + 1} 0 obj\n`, "latin1"),
+      body,
+      Buffer.from("\nendobj\n", "latin1"),
+    ]);
+    chunks.push(obj);
+    offset += obj.length;
+  });
+  const xrefStart = offset;
+  let xref = `xref\n0 ${bodies.length + 1}\n0000000000 65535 f \n`;
+  for (const o of offsets) xref += `${String(o).padStart(10, "0")} 00000 n \n`;
+  xref += `trailer\n<< /Size ${bodies.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+  chunks.push(Buffer.from(xref, "latin1"));
+  return Buffer.concat(chunks);
+}
+
+const FAKE_SCANNED_PDF = buildScannedPdf();
 
 async function putObject(objectKey, body, mimeType) {
   const config = getStorageConfig();
