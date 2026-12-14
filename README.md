@@ -1,8 +1,9 @@
 # TrailDeck
 
 Legal case and document tracking platform with AI document intelligence,
-case-scoped RAG answers, semantic search, hearings, a lawyer dashboard, a
-restricted client portal, and printable case reports.
+case-scoped RAG answers, semantic search, hearings, tasks, document
+requests, a lawyer dashboard, a restricted client portal, and printable
+case reports.
 
 **Not legal advice:** TrailDeck organizes records and summarizes what
 documents say. AI-generated content is labelled, extracted content is
@@ -25,6 +26,12 @@ completeness, or strategy. Always verify against source documents.
 - **Search**: keyword search plus semantic (vector) search across a
   lawyer's own cases.
 - **Hearings**: CRUD with status tracking, upcoming/past views.
+- **Tasks**: priorities, due dates and completion workflow, with
+  overdue/today/high-priority buckets on the dashboard.
+- **Document requests**: lawyer-requested client uploads land in a
+  quarantine prefix, are verified and malware-scanned (fail-closed when
+  no scanner is configured), then accepted into the case as a private
+  document or rejected with a reason for replacement.
 - **Timeline**: case creation, uploads, hearings, and extracted dates
   ("Extracted, verify") on one chronological line.
 - **Dashboard**: real counts, upcoming hearings, recent cases/documents/
@@ -32,25 +39,27 @@ completeness, or strategy. Always verify against source documents.
   configured expectations — an organizational aid, not a legal claim).
 - **Case report**: printable, provenance-labelled report per case.
 - **Client portal**: invite-only CLIENT accounts see only their cases,
-  scheduled hearings (date/court/purpose), and explicitly shared documents.
+  scheduled hearings (date/court/purpose), explicitly shared documents,
+  and their own document requests.
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, Vite 8, React Router, Tailwind CSS 4, lucide-react |
+| Frontend | React 19, Vite 8, React Router, Tailwind CSS 4, custom SVG icons |
 | Backend | Node.js (ES modules), Express 5, Zod, Helmet, express-rate-limit |
 | Database | PostgreSQL (Neon) + Prisma ORM + pgvector |
 | AI | Google Gemini (`@google/genai`): summaries/answers + embeddings |
 | Storage | Neon S3-compatible bucket, presigned URLs (300s) |
-| Auth | JWT (HS256) + bcryptjs; invitations hashed with SHA-256 |
+| Auth | JWT (HS256) + bcryptjs; rotating refresh-token cookie sessions (15m access / 7d refresh); SHA-256-hashed invitations and refresh tokens; append-only audit log |
 | Hosting | Vercel (frontend), Render (backend), Neon (data) |
 
 ## Architecture
 
 See `docs/architecture.md` (layers, ER diagram, request flows, RAG/storage
 design decisions), `docs/api.md` (complete API reference),
-`docs/security.md` (authorization matrix and known limitations), and
+`docs/security.md` (authorization matrix and known limitations),
+`docs/project-structure.md` (repository navigation guide), and
 `docs/eval/` (evaluation evidence). Viva preparation: `docs/viva.md`.
 
 ## Setup
@@ -86,6 +95,7 @@ Server (names only — never commit values): `DATABASE_URL` (pooled),
 `GEMINI_MODEL` (summary/answer model), `GEMINI_EMBEDDING_MODEL`,
 `RAG_MAX_COSINE_DISTANCE`, `SEMANTIC_SEARCH_MAX_COSINE_DISTANCE`,
 `NEON_STORAGE_ENDPOINT/REGION/BUCKET/ACCESS_KEY_ID/SECRET_ACCESS_KEY`,
+`VIRUS_SCANNER_*` (malware scanner; uploads fail closed when unset),
 and seed-only `SEED_LAWYER_EMAIL`, `SEED_LAWYER_PASSWORD`,
 `SEED_INTEGRATION_LAWYERS` (dev test fixtures — never production).
 
@@ -111,9 +121,14 @@ deployment is an explicit owner action; nothing deploys automatically.
 ## Limitations
 
 - JWTs live in `sessionStorage` (XSS-sensitive; mitigated by CSP, not
-  eliminated — see `docs/security.md`).
+  eliminated — see `docs/security.md`), mirrored alongside the HttpOnly
+  refresh-token cookie session.
 - Rate limits are in-memory per instance; the backend runs as a single
-  Render instance.
+  Render instance. No distributed (Redis) store is configured.
+- Client document uploads fail closed (503) until a malware scanner is
+  installed and configured (`VIRUS_SCANNER_*`); no scanner is configured
+  in any environment yet.
+- No password-reset flow or lawyer MFA yet.
 - Gemini free-tier terms may allow data use for product improvement —
   use paid keys for real matters.
 - Scanned PDFs need a text layer (no OCR); DOC/DOCX/images are stored but
@@ -122,3 +137,16 @@ deployment is an explicit owner action; nothing deploys automatically.
   `node scripts/cleanup-orphaned-uploads.js` (dry-run default).
 - AI summaries/answers are interpretations requiring verification against
   source documents; the app never presents them as legal advice.
+
+## Security notes
+
+- Keep local `.env` files out of version control.
+- Use your own strong `JWT_SECRET`; never use example values as real credentials.
+- Do not commit database passwords, API keys, cloud credentials, or real user data.
+- Do not use this system with real confidential client information until the
+  production blockers in `docs/security.md` are cleared (scanner, paid AI
+  configuration, production hardening review).
+
+## Author
+
+**Manaswini Kolantla** — B.Tech Computer Science and Engineering student.
