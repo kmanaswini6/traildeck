@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from "react-router-dom";
 import {
   Briefcase,
+  ClipboardList,
   FileSearch,
   LayoutDashboard,
   LogOut,
   Users,
-} from "lucide-react";
+} from "../components/icons.jsx";
 import { useAuth } from "../auth.jsx";
 
 function initials(name) {
@@ -92,6 +93,15 @@ export default function AppLayout() {
             >
               <FileSearch aria-hidden="true" />
               <span>Documents</span>
+            </NavLink>
+            <NavLink
+              to="/tasks"
+              className={({ isActive }) =>
+                isActive ? "side-nav-link active" : "side-nav-link"
+              }
+            >
+              <ClipboardList aria-hidden="true" />
+              <span>Tasks</span>
             </NavLink>
           </nav>
         ) : null}

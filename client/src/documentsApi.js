@@ -58,6 +58,23 @@ export function searchDocuments(params = {}) {
   return apiFetch(withQuery("/api/documents/search", params));
 }
 
+export function semanticSearchDocuments(params = {}) {
+  return apiFetch(withQuery("/api/documents/semantic-search", params));
+}
+
+export function updateDocumentSharing(caseId, documentId, sharedWithClient) {
+  return apiFetch(`/api/cases/${caseId}/documents/${documentId}/sharing`, {
+    method: "PATCH",
+    body: { sharedWithClient },
+  });
+}
+
+export function indexDocument(caseId, documentId) {
+  return apiFetch(`/api/cases/${caseId}/documents/${documentId}/index`, {
+    method: "POST",
+  });
+}
+
 // The browser transfers bytes directly to short-lived presigned storage URLs.
 // No storage credentials are involved. XHR is used only for uploads because it
 // exposes actual request-byte progress, which fetch does not currently provide.

@@ -124,6 +124,47 @@ describe("document intelligence endpoints", () => {
     expect(processDocument).not.toHaveBeenCalled();
   });
 
+  it("forwards a PROCESSING document to the processor for stale recovery", async () => {
+    prisma.document.findFirst.mockResolvedValue({
+      id: documentId,
+      status: "PROCESSING",
+      error: null,
+      failureCount: 0,
+    });
+    processDocument.mockResolvedValue({
+      ok: true,
+      status: "COMPLETED",
+      message: "TXT text extracted successfully.",
+    });
+
+    const res = await request(app)
+      .post(`/api/cases/${caseId}/documents/${documentId}/intelligence/retry`)
+      .set("Authorization", `Bearer ${lawyerToken}`);
+
+    expect(res.status).toBe(200);
+    expect(processDocument).toHaveBeenCalledWith(documentId, caseId);
+  });
+
+  it("maps a still-active PROCESSING document to 409 ALREADY_PROCESSING", async () => {
+    prisma.document.findFirst.mockResolvedValue({
+      id: documentId,
+      status: "PROCESSING",
+      error: null,
+      failureCount: 0,
+    });
+    processDocument.mockResolvedValue({
+      ok: false,
+      code: "ALREADY_PROCESSING",
+      message: "This document is already being processed.",
+    });
+
+    const res = await request(app)
+      .post(`/api/cases/${caseId}/documents/${documentId}/intelligence/retry`)
+      .set("Authorization", `Bearer ${lawyerToken}`);
+
+    expectErrorShape(res, 409, "ALREADY_PROCESSING");
+  });
+
   it("retries a failed document through the shared processor", async () => {
     prisma.document.findFirst.mockResolvedValue({
       id: documentId,

@@ -15,6 +15,9 @@ vi.mock("../prisma.js", () => ({
       count: vi.fn(),
     },
     client: { findFirst: vi.fn() },
+    hearing: { count: vi.fn() },
+    task: { count: vi.fn() },
+    auditLog: { create: vi.fn() },
   },
 }));
 
@@ -69,6 +72,9 @@ beforeEach(() => {
   prisma.user.findUnique.mockImplementation(({ where: { id } }) =>
     Promise.resolve({ id, role: "LAWYER" })
   );
+  prisma.hearing.count.mockResolvedValue(0);
+  prisma.task.count.mockResolvedValue(0);
+  prisma.auditLog.create.mockResolvedValue({});
 });
 
 describe("POST /api/cases", () => {
@@ -306,6 +312,17 @@ describe("DELETE /api/cases/:id", () => {
 
     expectErrorShape(res, 404, "NOT_FOUND");
     expect(prisma.case.delete.mock.calls[0][0].where).toEqual({ id: baseCase.id, lawyerId: "lawyer-b" });
+  });
+
+  it("returns 409 CASE_HAS_HEARINGS without deleting when hearings exist", async () => {
+    prisma.hearing.count.mockResolvedValue(2);
+
+    const res = await request(app)
+      .delete(`/api/cases/${baseCase.id}`)
+      .set("Authorization", `Bearer ${lawyerAToken}`);
+
+    expectErrorShape(res, 409, "CASE_HAS_HEARINGS");
+    expect(prisma.case.delete).not.toHaveBeenCalled();
   });
 
   it("returns 409 CASE_HAS_DOCUMENTS when document relations restrict deletion", async () => {

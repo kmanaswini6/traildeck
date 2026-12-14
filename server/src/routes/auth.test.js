@@ -6,7 +6,14 @@ process.env.JWT_SECRET = "test-only-fake-secret";
 process.env.JWT_EXPIRES_IN = "1h";
 
 vi.mock("../prisma.js", () => ({
-  prisma: { user: { findUnique: vi.fn(), create: vi.fn() } },
+  prisma: {
+    user: { findUnique: vi.fn(), create: vi.fn() },
+    refreshToken: { create: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    auditLog: { create: vi.fn() },
+    clientInvite: { findUnique: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    client: { update: vi.fn() },
+    $transaction: vi.fn(),
+  },
 }));
 
 import request from "supertest";
@@ -40,13 +47,15 @@ function expectErrorShape(res, status, code) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  prisma.refreshToken.create.mockResolvedValue({});
+  prisma.auditLog.create.mockResolvedValue({});
 });
 
 describe("POST /api/auth/register", () => {
   it("creates a user and returns 201 with { user, token }", async () => {
     prisma.user.findUnique.mockResolvedValue(null);
     const { passwordHash, ...safe } = baseUser;
-    prisma.user.create.mockResolvedValue(safe);
+    prisma.user.create.mockResolvedValue({ ...safe, role: "LAWYER" });
 
     const res = await request(app)
       .post("/api/auth/register")
@@ -58,7 +67,8 @@ describe("POST /api/auth/register", () => {
     expect(typeof res.body.token).toBe("string");
     const payload = jwt.verify(res.body.token, TEST_SECRET);
     expect(payload.sub).toBe("user-1");
-    expect(payload.role).toBe("CLIENT");
+    expect(payload.role).toBe("LAWYER");
+    expect(prisma.user.create.mock.calls[0][0].data.role).toBe("LAWYER");
   });
 
   it("stores a bcrypt hash that verifies the password and differs from it", async () => {
@@ -151,19 +161,19 @@ describe("POST /api/auth/register", () => {
   });
 
   it.each([["CLIENT"], ["LAWYER"]])(
-    "ignores a client-supplied role %s and creates CLIENT",
+    "ignores a client-supplied role %s and creates LAWYER",
     async (role) => {
       prisma.user.findUnique.mockResolvedValue(null);
       const { passwordHash, ...safe } = baseUser;
-      prisma.user.create.mockResolvedValue(safe);
+      prisma.user.create.mockResolvedValue({ ...safe, role: "LAWYER" });
 
       const res = await request(app)
         .post("/api/auth/register")
         .send({ name: "Ava", email: "ava@example.com", password: "new-password-1", role });
 
       expect(res.status).toBe(201);
-      expect(prisma.user.create.mock.calls[0][0].data.role).toBe("CLIENT");
-      expect(res.body.user.role).toBe("CLIENT");
+      expect(prisma.user.create.mock.calls[0][0].data.role).toBe("LAWYER");
+      expect(res.body.user.role).toBe("LAWYER");
     }
   );
 });

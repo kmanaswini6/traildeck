@@ -16,7 +16,9 @@ export class GeminiProvider {
       return;
     }
     this.client = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-    this.model = env.GEMINI_MODEL || "gemini-2.5-flash";
+    // gemini-2.5-flash was retired for new users (live-verified 404 in
+    // Phase 4.8); the API directs callers to gemini-3.5-flash-lite.
+    this.model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     this.configured = true;
   }
 
@@ -27,9 +29,24 @@ export class GeminiProvider {
       );
     }
 
+    // Normalize { role, content: string } messages (the shape callers in
+    // this codebase use) into the SDK's Part shape. Passing `content`
+    // through verbatim makes the API reject the request with
+    // "contents[0].parts[0].data: required oneof field 'data' must have
+    // one initialized field" (verified live in Phase 4.8).
+    const contents = (Array.isArray(messages) ? messages : [messages]).map((message) => {
+      if (typeof message === "string") {
+        return { role: "user", parts: [{ text: message }] };
+      }
+      if (typeof message?.content === "string") {
+        return { role: message.role || "user", parts: [{ text: message.content }] };
+      }
+      return message;
+    });
+
     const response = await this.client.models.generateContent({
       model: this.model,
-      contents: messages,
+      contents,
       config: {
         temperature: 0.2,
         maxOutputTokens: 2048,

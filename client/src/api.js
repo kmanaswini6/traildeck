@@ -1,4 +1,5 @@
 const TOKEN_KEY = "traildeck.token";
+const USER_KEY = "traildeck.user";
 
 let tokenProvider = null;
 let unauthorizedHandler = null;
@@ -42,10 +43,40 @@ function toApiError(status, body) {
   });
 }
 
+let refreshPromise = null;
+
+// Rotating-refresh attempt (HttpOnly refresh cookie). On success the new
+// access token/user replace the stored copies and the caller may retry
+// its original request exactly once.
+async function tryRefreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-csrf-protection": "1" },
+          credentials: "include",
+        });
+        if (!res.ok) return false;
+        const data = await res.json().catch(() => null);
+        if (!data?.token) return false;
+        sessionStorage.setItem(TOKEN_KEY, data.token);
+        if (data.user) sessionStorage.setItem(USER_KEY, JSON.stringify(data.user));
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
 // The single place that calls fetch. tokenUsed is reported to the 401
 // handler so a stale failed request can never clear a newer session.
-export async function apiFetch(path, { method = "GET", body, auth = true } = {}) {
-  const headers = { "Content-Type": "application/json" };
+export async function apiFetch(path, { method = "GET", body, auth = true, _retried = false } = {}) {
+  const headers = { "Content-Type": "application/json", "x-csrf-protection": "1" };
   let tokenUsed = null;
   if (auth) {
     tokenUsed = tokenProvider ? tokenProvider() : sessionStorage.getItem(TOKEN_KEY);
@@ -59,6 +90,7 @@ export async function apiFetch(path, { method = "GET", body, auth = true } = {})
     res = await fetch(`${getApiBaseUrl()}${path}`, {
       method,
       headers,
+      credentials: "include",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -76,6 +108,12 @@ export async function apiFetch(path, { method = "GET", body, auth = true } = {})
     data = null;
   }
 
+  if (res.status === 401 && auth && !_retried && !path.startsWith("/api/auth/")) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      return apiFetch(path, { method, body, auth, _retried: true });
+    }
+  }
   if (res.status === 401 && auth && unauthorizedHandler) {
     unauthorizedHandler({ tokenUsed });
   }
@@ -89,6 +127,14 @@ export function loginRequest(email, password) {
   return apiFetch("/api/auth/login", {
     method: "POST",
     body: { email, password },
+    auth: false,
+  });
+}
+
+export function acceptInviteRequest(token, password) {
+  return apiFetch("/api/auth/accept-invite", {
+    method: "POST",
+    body: { token, password },
     auth: false,
   });
 }

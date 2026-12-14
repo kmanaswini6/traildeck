@@ -1,4 +1,4 @@
-import { CheckCircle2, X } from "lucide-react";
+import { CheckCircle2, X } from "../components/icons.jsx";
 import { useLocation, useNavigate } from "react-router-dom";
 
 export default function OperationNotice({ message = "", onDismiss }) {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "../components/icons.jsx";
 
 export default function ConfirmDialog({
   title,

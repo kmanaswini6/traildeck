@@ -17,6 +17,9 @@ export const CLIENT_SELECT = {
 export function clientProfileSelect(lawyerId) {
   return {
     ...CLIENT_SELECT,
+    // Selected only to derive the boolean portalActive flag in the route;
+    // the raw userId is never returned to the client.
+    userId: true,
     cases: {
       where: { lawyerId },
       select: {

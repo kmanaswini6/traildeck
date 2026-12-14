@@ -8,8 +8,6 @@ export const MAX_EXTRACTION_SIZE = 10 * 1024 * 1024; // 10 MB
 // Extraction currently supports the formats we can read server-side without
 // OCR: PDF (embedded text layer) and plain text. Other allowed upload types
 // (DOC/DOCX/images) are stored but reported as unsupported for extraction.
-export const SUPPORTED_MIME_TYPES = ["application/pdf", "text/plain"];
-
 async function toBuffer(input) {
   if (Buffer.isBuffer(input)) return input;
   if (input instanceof Uint8Array) return Buffer.from(input);
@@ -154,24 +152,3 @@ export function formatExtractionResult(result) {
   };
 }
 
-export function createProcessingStatus() {
-  return {
-    status: "PENDING",
-    extractedText: null,
-    aiSummary: null,
-    structured: null,
-    error: null,
-    processedAt: null,
-    failedAt: null,
-    failureCount: 0,
-    updatedAt: new Date(),
-  };
-}
-
-// Kept for callers that only arrange processing metadata.
-export const DOCUMENT_PROCESSING_STATUSES = [
-  "PENDING",
-  "PROCESSING",
-  "COMPLETED",
-  "FAILED",
-];

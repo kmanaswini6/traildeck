@@ -16,7 +16,7 @@ import {
   Trash2,
   Upload,
   X,
-} from "lucide-react";
+} from "../components/icons.jsx";
 import { ApiError } from "../api.js";
 import {
   completeDocumentUpload,
@@ -25,9 +25,11 @@ import {
   downloadStoredFile,
   getDocumentDownloadUrl,
   getDocumentIntelligence,
+  indexDocument,
   listDocuments,
   processDocument,
   retryDocumentProcessing,
+  updateDocumentSharing,
   uploadFileToStorage,
 } from "../documentsApi.js";
 import { startSummaryProcessing } from "../ai/summaries.js";
@@ -181,6 +183,10 @@ const DocumentsSection = forwardRef(function DocumentsSection(
             structured: intel.structured,
             processingError: intel.error,
             failureCount: intel.processingStatus?.failureCount || 0,
+            indexStatus: intel.indexStatus,
+            indexedAt: intel.indexedAt,
+            indexError: intel.indexError,
+            sharedWithClient: intel.sharedWithClient,
           },
         }));
         return intel;
@@ -418,6 +424,60 @@ const DocumentsSection = forwardRef(function DocumentsSection(
     }
   };
 
+  const handleIndex = async (documentId) => {
+    setBusyId(documentId);
+    try {
+      const result = await indexDocument(caseId, documentId);
+      await loadDetails(documentId);
+      await loadDocuments();
+      setUploadError("");
+      setUploadNotice(
+        `Document indexed (${result.chunkCount} chunk${result.chunkCount === 1 ? "" : "s"}). It is now available for Ask and semantic search.`
+      );
+      notifyChange();
+    } catch (err) {
+      setDetails((prev) => ({
+        ...prev,
+        [documentId]: {
+          ...prev[documentId],
+          open: true,
+          error: errorMessage(err, "Could not index the document."),
+          errorCode: err instanceof ApiError ? err.code : "",
+        },
+      }));
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleSharing = async (documentId, currentlyShared) => {
+    setBusyId(documentId);
+    try {
+      const result = await updateDocumentSharing(caseId, documentId, !currentlyShared);
+      await loadDetails(documentId);
+      await loadDocuments();
+      setUploadError("");
+      setUploadNotice(
+        result.sharedWithClient
+          ? "Document shared — your client can now download it from their portal."
+          : "Document is private again — your client can no longer access it."
+      );
+      notifyChange();
+    } catch (err) {
+      setDetails((prev) => ({
+        ...prev,
+        [documentId]: {
+          ...prev[documentId],
+          open: true,
+          error: errorMessage(err, "Could not update document sharing."),
+          errorCode: err instanceof ApiError ? err.code : "",
+        },
+      }));
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const handleDownload = async (fileDocument) => {
     const documentId = fileDocument.id;
     setDownloadingId(documentId);
@@ -476,6 +536,12 @@ const DocumentsSection = forwardRef(function DocumentsSection(
     if (!detail?.open) return null;
     const status = detail.status || document.status || "PENDING";
     const canSummarize = status === "COMPLETED" && Boolean(detail.extractedText?.trim());
+    const indexStatus = detail.indexStatus || document.indexStatus || "NOT_INDEXED";
+    const sharedWithClient = detail.sharedWithClient ?? document.sharedWithClient ?? false;
+    const canIndex = canSummarize;
+    const indexRequirement = status === "PROCESSING"
+      ? "Indexing becomes available when text extraction finishes."
+      : "Indexing becomes available after text extraction succeeds.";
     const summaryRequirement = status === "PROCESSING"
       ? "AI summaries will be available when text extraction finishes."
       : "AI summaries become available after text extraction succeeds.";
@@ -565,7 +631,41 @@ const DocumentsSection = forwardRef(function DocumentsSection(
                     {detail.failureCount} failed attempt{detail.failureCount === 1 ? "" : "s"}
                   </span>
                 ) : null}
+                <span className="badge badge-document">
+                  Semantic index: {indexStatus.replaceAll("_", " ")}
+                </span>
+                {indexStatus === "FAILED" && detail.indexError?.code ? (
+                  <span className="muted-small">Last indexing error: {detail.indexError.code}</span>
+                ) : null}
               </div>
+              <div className="row-actions">
+              <button
+                type="button"
+                className="btn btn-quiet btn-small"
+                onClick={() => handleIndex(document.id)}
+                disabled={busyId === document.id || !canIndex}
+                title={!canIndex ? indexRequirement : "Embed this document for Ask and semantic search"}
+              >
+                <Sparkles aria-hidden="true" />
+                {busyId === document.id
+                  ? "Indexing…"
+                  : indexStatus === "INDEXED"
+                    ? "Re-index document"
+                    : "Index document"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet btn-small"
+                onClick={() => handleSharing(document.id, sharedWithClient)}
+                disabled={busyId === document.id}
+                title={
+                  sharedWithClient
+                    ? "Your client can download this document from their portal. Click to revoke."
+                    : "Share this document with your client via their portal."
+                }
+              >
+                {sharedWithClient ? "Shared with client" : "Share with client"}
+              </button>
               <button
                 type="button"
                 className="btn btn-quiet btn-small"
@@ -576,6 +676,7 @@ const DocumentsSection = forwardRef(function DocumentsSection(
                 <Sparkles aria-hidden="true" />
                 {busyId === document.id ? "Generating…" : "Generate AI summary"}
               </button>
+              </div>
             </div>
             {!canSummarize && !detail.loading ? (
               <p className="muted-small summary-requirement">{summaryRequirement}</p>
@@ -861,6 +962,11 @@ const DocumentsSection = forwardRef(function DocumentsSection(
                     {status === "FAILED" && !open ? (
                       <p className="document-error-hint">Text extraction failed. Open details to review the error or retry.</p>
                     ) : null}
+                    {status === "PROCESSING" ? (
+                      <p className="document-error-hint">
+                        If processing was interrupted, Retry to recover safely — a still-running attempt is left untouched.
+                      </p>
+                    ) : null}
                   </div>
                   <div className="document-status">
                     <StatusBadge status={status} />
@@ -884,6 +990,17 @@ const DocumentsSection = forwardRef(function DocumentsSection(
                         disabled={isBusy}
                       >
                         {isBusy ? "Processing…" : "Extract text"}
+                      </button>
+                    ) : status === "PROCESSING" ? (
+                      <button
+                        type="button"
+                        className="btn btn-quiet btn-small"
+                        onClick={() => handleRetry(document.id)}
+                        disabled={isBusy}
+                        title="Retries only if the previous processing attempt was interrupted; a still-running attempt is left untouched"
+                      >
+                        <RefreshCw aria-hidden="true" />
+                        {isBusy ? "Retrying…" : "Retry processing"}
                       </button>
                     ) : null}
                     <button

@@ -57,6 +57,10 @@ router.get(
           processedAt: true,
           failedAt: true,
           failureCount: true,
+          indexStatus: true,
+          indexedAt: true,
+          indexError: true,
+          sharedWithClient: true,
           originalName: true,
           caseId: true,
         },
@@ -83,6 +87,10 @@ router.get(
         aiSummaryOrigin: document.aiSummary ? "ai" : null,
         structuredOrigin: document.structured ? "document" : null,
         error: document.error || null,
+        indexStatus: document.indexStatus,
+        indexedAt: document.indexedAt,
+        indexError: document.indexError,
+        sharedWithClient: document.sharedWithClient,
       });
     } catch (err) {
       return next(err);
@@ -115,12 +123,19 @@ router.post(
         return sendError(res, 404, "NOT_FOUND", "Document not found.");
       }
 
-      if (document.status !== "FAILED" && document.status !== "PENDING") {
+      // PROCESSING is retryable only as stale-job recovery: the processor
+      // refuses with ALREADY_PROCESSING while a heartbeat is fresh, and
+      // atomically reclaims the job once the heartbeat has gone silent.
+      if (
+        document.status !== "FAILED" &&
+        document.status !== "PENDING" &&
+        document.status !== "PROCESSING"
+      ) {
         return sendError(
           res,
           409,
           "INVALID_STATE",
-          "Only pending or failed documents can be retried."
+          "Only pending, failed, or interrupted documents can be retried."
         );
       }
 

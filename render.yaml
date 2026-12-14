@@ -1,0 +1,48 @@
+# TrailDeck backend — Render Blueprint (Phase 4.1 first deployment checkpoint).
+#
+# Manual alternative: create a Web Service in the Render dashboard with the
+# same root directory, build/start commands, health check path, and env vars.
+# See docs/deployment.md for the exact step-by-step runbook.
+#
+# Secrets are declared with sync: false so values are entered only in the
+# Render dashboard at blueprint sync time — never committed to this repo.
+# Phase 6.4 final release: GEMINI_API_KEY is required for summaries,
+# indexing, Ask and semantic search in production (without it those
+# features return safe 503s and documents stay NOT_INDEXED).
+
+services:
+  - type: web
+    name: traildeck-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci --include=dev && npx prisma generate
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: CLIENT_URL
+        sync: false
+      - key: NEON_STORAGE_ENDPOINT
+        sync: false
+      - key: NEON_STORAGE_REGION
+        sync: false
+      - key: NEON_STORAGE_BUCKET
+        sync: false
+      - key: NEON_STORAGE_ACCESS_KEY_ID
+        sync: false
+      - key: NEON_STORAGE_SECRET_ACCESS_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001

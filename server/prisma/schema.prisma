@@ -19,6 +19,54 @@ enum CaseStatus {
   CLOSED
 }
 
+enum DocumentIndexStatus {
+  NOT_INDEXED
+  INDEXING
+  INDEXED
+  FAILED
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+enum HearingStatus {
+  SCHEDULED
+  COMPLETED
+  ADJOURNED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum DocumentRequestStatus {
+  REQUESTED
+  UPLOADED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum SubmissionStatus {
+  PENDING_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
 model User {
   id           String   @id @default(uuid())
   name         String
@@ -31,6 +79,11 @@ model User {
   lawyerClients Client[] @relation("LawyerClients")
   portalClient  Client?  @relation("ClientPortalUser")
   lawyerCases   Case[]   @relation("LawyerCases")
+  hearings      Hearing[] @relation("LawyerHearings")
+  clientInvites ClientInvite[] @relation("LawyerInvites")
+  tasks         Task[] @relation("LawyerTasks")
+  refreshTokens RefreshToken[] @relation("UserRefreshTokens")
+  documentRequests DocumentRequest[] @relation("LawyerDocRequests")
 }
 
 model Client {
@@ -43,6 +96,8 @@ model Client {
   userId    String?  @unique
   portalUser User?   @relation("ClientPortalUser", fields: [userId], references: [id], onDelete: Restrict)
   cases     Case[]
+  invites   ClientInvite[]
+  documentRequests DocumentRequest[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -62,6 +117,11 @@ model Case {
   clientId      String
   client        Client     @relation(fields: [clientId], references: [id], onDelete: Restrict)
   documents     Document[]
+  chatMessages  ChatMessage[]
+  hearings      Hearing[]
+  missingDocumentDismissals MissingDocumentDismissal[]
+  tasks         Task[]
+  documentRequests DocumentRequest[]
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -79,10 +139,13 @@ model Document {
   size         Int
   caseId       String
   case         Case     @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  chunks       DocumentChunk[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@index([caseId])
+  @@index([status])
+  @@index([caseId, status])
 
   // Processing status for Phase 3 document intelligence
   status       String     @default("PENDING")
@@ -93,4 +156,225 @@ model Document {
   processedAt  DateTime?
   failedAt     DateTime?
   failureCount Int        @default(0)
+  // Phase 6.1: lawyer-controlled sharing with the linked client portal.
+  // Private by default; portal downloads require this to be true.
+  sharedWithClient Boolean @default(false)
+
+  // Vector indexing status for Phase 4 semantic search. indexError follows
+  // the same safe shape as `error` above: { code, message } only, never raw
+  // provider or database error text.
+  indexStatus  DocumentIndexStatus @default(NOT_INDEXED)
+  indexedAt    DateTime?
+  indexError   Json?
+}
+
+model DocumentChunk {
+  id             String   @id @default(uuid())
+  documentId     String
+  // Denormalized from Document -> Case at write time (app-layer invariant;
+  // intentionally no FKs to Case/User in Phase 4.3). Used for ownership-
+  // scoped vector queries without joins.
+  caseId         String
+  lawyerId       String
+  chunkIndex     Int
+  content        String
+  page           Int?
+  // pgvector column. Prisma's typed client cannot read/write Unsupported
+  // fields; all vector operations use parameterized raw SQL with a
+  // ::vector cast (see server/scripts/spike-embeddings.js).
+  embedding      Unsupported("vector(768)")
+  embeddingModel String
+  createdAt      DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, chunkIndex])
+  @@index([lawyerId, caseId])
+  @@index([documentId])
+}
+
+// One side of a case-scoped RAG conversation (Phase 4.5). Assistant
+// messages snapshot their cited sources as JSON:
+// [{ chunkId, documentId, documentName, chunkIndex, page, snippet }].
+// lawyerId is denormalized (like DocumentChunk) for ownership-scoped
+// history queries without joins.
+model ChatMessage {
+  id        String   @id @default(uuid())
+  caseId    String
+  lawyerId  String
+  role      ChatRole
+  content   String
+  sources   Json?
+  createdAt DateTime @default(now())
+
+  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, createdAt])
+  @@index([lawyerId, caseId])
+}
+
+// A scheduled court hearing for a case (Phase 5.1). lawyerId is denormalized
+// from the case owner (token-derived at write time) for lawyer-scoped
+// queries. Both FKs restrict deletion: a case (or lawyer) with hearings
+// cannot be deleted underneath them.
+model Hearing {
+  id          String        @id @default(uuid())
+  caseId      String
+  lawyerId    String
+  hearingDate DateTime
+  court       String?
+  purpose     String?
+  status      HearingStatus @default(SCHEDULED)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  case   Case @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  lawyer User @relation("LawyerHearings", fields: [lawyerId], references: [id], onDelete: Restrict)
+
+  @@index([lawyerId, hearingDate])
+  @@index([caseId, hearingDate])
+}
+
+// Lawyer acknowledgement of one potentially-missing-document expectation
+// for a case (Phase 5.3). Deterministic organizational aid only — see
+// server/src/missingDocuments.js for the expectation rules. lawyerId is
+// denormalized (token-derived) for lawyer-scoped queries.
+model MissingDocumentDismissal {
+  id        String   @id @default(uuid())
+  caseId    String
+  lawyerId  String
+  category  String
+  createdAt DateTime @default(now())
+
+  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@unique([caseId, category])
+  @@index([lawyerId, caseId])
+}
+
+// One-time client-portal invitation (Phase 6.1). Only the SHA-256 hash of
+// the token is stored; the plaintext is returned exactly once at creation.
+// Creating a new invitation revokes older unused ones for the same client.
+model ClientInvite {
+  id        String    @id @default(uuid())
+  clientId  String
+  lawyerId  String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  lawyer User   @relation("LawyerInvites", fields: [lawyerId], references: [id], onDelete: Restrict)
+
+  @@index([clientId])
+}
+
+// Lawyer work item (Phase 7). caseId is optional; client association is
+// derived through the linked case. lawyerId is token-derived at write time.
+model Task {
+  id          String       @id @default(uuid())
+  lawyerId    String
+  caseId      String?
+  title       String
+  description String?
+  dueAt       DateTime?
+  priority    TaskPriority @default(MEDIUM)
+  status      TaskStatus   @default(PENDING)
+  notes       String?
+  completedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  lawyer User  @relation("LawyerTasks", fields: [lawyerId], references: [id], onDelete: Restrict)
+  case   Case? @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@index([lawyerId, dueAt])
+  @@index([lawyerId, status])
+  @@index([caseId, dueAt])
+}
+
+// Lawyer request for a client to supply a document (Phase 7). Submissions
+// are versioned and quarantined until review; see DocumentRequestSubmission.
+model DocumentRequest {
+  id           String                @id @default(uuid())
+  caseId       String
+  lawyerId     String
+  clientId     String
+  title        String
+  description  String?
+  dueDate      DateTime?
+  priority     TaskPriority          @default(MEDIUM)
+  status       DocumentRequestStatus @default(REQUESTED)
+  reviewReason String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  case        Case                  @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  lawyer      User                  @relation("LawyerDocRequests", fields: [lawyerId], references: [id], onDelete: Restrict)
+  client      Client                @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  submissions DocumentRequestSubmission[]
+
+  @@index([lawyerId, status])
+  @@index([clientId, status])
+  @@index([caseId, createdAt])
+}
+
+// One quarantined client upload against a DocumentRequest. storageKey is
+// internal-only (quarantine/ prefix) and never exposed via APIs. On
+// acceptance the object is copied into the case document collection as a
+// private Document (sharedWithClient stays false until the lawyer shares).
+model DocumentRequestSubmission {
+  id                String           @id @default(uuid())
+  documentRequestId String
+  storageKey        String
+  originalName      String
+  mimeType          String
+  size              Int
+  status            SubmissionStatus @default(PENDING_REVIEW)
+  rejectionReason   String?
+  documentId        String?
+  submittedAt       DateTime         @default(now())
+  reviewedAt        DateTime?
+
+  documentRequest DocumentRequest @relation(fields: [documentRequestId], references: [id], onDelete: Cascade)
+
+  @@index([documentRequestId, submittedAt])
+}
+
+// Hashed rotating refresh token (Phase 7 session hardening). Only the
+// SHA-256 hash is stored; rotation marks the predecessor revoked and
+// replay of a revoked token revokes the user's whole token family.
+model RefreshToken {
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  user User @relation("UserRefreshTokens", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+// Append-only security audit record. Deliberately has no relations and no
+// delete/update code paths; actorId is a plain snapshot (no FK) so records
+// survive account deletion. Never store secrets/document content here.
+model AuditLog {
+  id           String   @id @default(uuid())
+  actorId      String?
+  actorRole    String?
+  action       String
+  resourceType String?
+  resourceId   String?
+  ip           String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
 }

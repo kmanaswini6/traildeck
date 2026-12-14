@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Plus, Users } from "lucide-react";
+import { AlertTriangle, Plus, Users } from "../components/icons.jsx";
 import { ApiError } from "../api.js";
 import { deleteClient, listClients } from "../clientsApi.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";

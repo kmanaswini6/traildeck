@@ -7,6 +7,7 @@ import {
   validationDetails,
 } from "../errors.js";
 import { requireAuth, requireRole } from "../auth.js";
+import { audit } from "../audit.js";
 import { toOrderBy, toPageMeta } from "../pagination.js";
 import {
   CASE_WITH_CLIENT_SELECT,
@@ -57,6 +58,7 @@ router.post("/", async (req, res, next) => {
         },
         select: CASE_WITH_CLIENT_SELECT,
       });
+      await audit(req, { action: "CASE_CREATED", resourceType: "Case", resourceId: caseRecord.id });
       return res.status(201).json({ case: caseRecord });
     } catch (err) {
       if (isKnownError(err, "P2002")) {
@@ -170,11 +172,26 @@ router.delete("/:id", async (req, res, next) => {
     if (!id.success) {
       return sendError(res, 400, "VALIDATION_ERROR", "Invalid case id.", validationDetails(id.error));
     }
+    // Hearings restrict case deletion (Phase 5.1): surface a clear 409
+    // instead of a raw foreign-key failure, and never cascade-delete them.
+    const hearingCount = await prisma.hearing.count({
+      where: { caseId: id.data, lawyerId: req.userId },
+    });
+    if (hearingCount > 0) {
+      return sendError(res, 409, "CASE_HAS_HEARINGS", "Case cannot be deleted while hearings exist.");
+    }
+    const taskCount = await prisma.task.count({
+      where: { caseId: id.data, lawyerId: req.userId },
+    });
+    if (taskCount > 0) {
+      return sendError(res, 409, "CASE_HAS_TASKS", "Case cannot be deleted while tasks exist.");
+    }
     try {
       await prisma.case.delete({
         where: { id: id.data, lawyerId: req.userId },
         select: { id: true },
       });
+      await audit(req, { action: "CASE_DELETED", resourceType: "Case", resourceId: id.data });
       return res.status(204).end();
     } catch (err) {
       if (isKnownError(err, "P2025")) {

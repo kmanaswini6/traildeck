@@ -22,21 +22,35 @@ if (!Number.isFinite(maxAgeHours) || maxAgeHours <= 0) {
 const olderThan = new Date(Date.now() - maxAgeHours * 60 * 60 * 1000);
 
 try {
-  const objects = await listStorageObjects({ prefix: "cases/", olderThan });
+  // Both prefixes: normal uploads (cases/) and Phase 7 client-request
+  // quarantines (quarantine/) whose submit never completed (e.g. blocked
+  // by the malware-scanner fail-safe) would otherwise accumulate forever.
+  const prefixes = ["cases/", "quarantine/"];
+  let scannedObjects = 0;
   let orphaned = 0;
   let deleted = 0;
 
-  for (const object of objects) {
-    const document = await prisma.document.findUnique({
-      where: { objectKey: object.key },
-      select: { id: true },
-    });
-    if (document) continue;
+  for (const prefix of prefixes) {
+    const objects = await listStorageObjects({ prefix, olderThan });
+    scannedObjects += objects.length;
 
-    orphaned += 1;
-    if (apply) {
-      await deleteStorageObject(object.key);
-      deleted += 1;
+    for (const object of objects) {
+      const document = await prisma.document.findUnique({
+        where: { objectKey: object.key },
+        select: { id: true },
+      });
+      if (document) continue;
+      const submission = await prisma.documentRequestSubmission.findFirst({
+        where: { storageKey: object.key },
+        select: { id: true },
+      });
+      if (submission) continue;
+
+      orphaned += 1;
+      if (apply) {
+        await deleteStorageObject(object.key);
+        deleted += 1;
+      }
     }
   }
 
@@ -44,9 +58,9 @@ try {
     JSON.stringify(
       {
         mode: apply ? "apply" : "dry-run",
-        prefix: "cases/",
+        prefixes,
         olderThanHours: maxAgeHours,
-        scannedObjects: objects.length,
+        scannedObjects,
         orphanedObjects: orphaned,
         deletedObjects: deleted,
       },

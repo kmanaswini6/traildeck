@@ -1,4 +1,4 @@
-import { ArrowLeft, Compass } from "lucide-react";
+import { ArrowLeft, Compass } from "../components/icons.jsx";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 
