@@ -26,7 +26,7 @@ function mimeFor(file) {
   }[ext] || "application/octet-stream";
 }
 
-export default function PortalRequestsSection({ caseId }) {
+export default function PortalRequestsSection({ caseId = null }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,7 +38,9 @@ export default function PortalRequestsSection({ caseId }) {
     setError("");
     try {
       const result = await listPortalRequests();
-      setRequests((result.data || []).filter((r) => r.caseId === caseId));
+      setRequests(
+        caseId ? (result.data || []).filter((r) => r.caseId === caseId) : result.data || []
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not load document requests.");
     } finally {
@@ -130,6 +132,12 @@ export default function PortalRequestsSection({ caseId }) {
                   <strong>{docRequest.title}</strong>
                   <span className="badge badge-document">{STATUS_TEXT[docRequest.status] || docRequest.status}</span>
                 </div>
+                {!caseId && docRequest.caseTitle ? (
+                  <p className="muted-small">
+                    {docRequest.caseTitle}
+                    {docRequest.caseNumber ? ` (${docRequest.caseNumber})` : ""}
+                  </p>
+                ) : null}
                 {docRequest.description ? <p className="muted-small">{docRequest.description}</p> : null}
                 <p className="muted-small">
                   {docRequest.dueDate ? `Please send by ${new Date(docRequest.dueDate).toLocaleDateString()}. ` : ""}

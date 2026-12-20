@@ -1,9 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, AlertTriangle, Download, FileText, Gavel } from "../components/icons.jsx";
+import {
+  ArrowLeft,
+  AlertTriangle,
+  CalendarDays,
+  Download,
+  FileText,
+  Gavel,
+  Scale,
+} from "../components/icons.jsx";
 import { ApiError } from "../api.js";
 import { getPortalCase, getPortalDownloadUrl } from "../portalApi.js";
 import PortalRequestsSection from "../components/PortalRequestsSection.jsx";
+import StatusBadge from "../components/StatusBadge.jsx";
+
+const TIMELINE_META = {
+  case_created: { icon: Scale, label: "Case" },
+  hearing: { icon: Gavel, label: "Hearing" },
+  document_shared: { icon: FileText, label: "Document" },
+  document_requested: { icon: CalendarDays, label: "Requested" },
+};
 
 function formatDateTime(value) {
   if (!value) return "—";
@@ -91,7 +107,7 @@ export default function PortalCasePage() {
             <h1 className="page-title">Case not found</h1>
             <p>This case is not available in your portal.</p>
           </div>
-          <Link to="/portal" className="btn btn-quiet">
+          <Link to="/portal/cases" className="btn btn-quiet">
             <ArrowLeft aria-hidden="true" />
             My cases
           </Link>
@@ -115,12 +131,12 @@ export default function PortalCasePage() {
     );
   }
 
-  const { case: caseInfo, hearings, sharedDocuments } = data;
+  const { case: caseInfo, hearings, timeline = [], sharedDocuments } = data;
 
   return (
     <main className="app-shell" id="main-content">
       <nav className="back-row" aria-label="Breadcrumb">
-        <Link to="/portal" className="back-link">
+        <Link to="/portal/cases" className="back-link">
           <ArrowLeft aria-hidden="true" />
           My cases
         </Link>
@@ -129,39 +145,91 @@ export default function PortalCasePage() {
       <header className="app-header">
         <div>
           <p className="eyebrow">Case {caseInfo.caseNumber}</p>
-          <h1 className="page-title">{caseInfo.title}</h1>
+          <div className="title-line">
+            <h1 className="page-title">{caseInfo.title}</h1>
+            <StatusBadge status={caseInfo.status} />
+          </div>
           <p className="page-subtitle">
             {caseInfo.court ? `${caseInfo.court} · ` : ""}
-            Status: {caseInfo.status.replaceAll("_", " ")}
+            {caseInfo.type ? `${caseInfo.type} · ` : ""}
+            {caseInfo.lawyer?.name ? `Advocate ${caseInfo.lawyer.name}` : ""}
           </p>
         </div>
       </header>
 
-      <section className="panel" aria-label="Upcoming hearings">
+      <section className="panel" aria-label="Hearings">
         <div className="profile-heading">
           <div>
             <p className="eyebrow">Court dates</p>
-            <h2 className="section-title">Upcoming hearings</h2>
+            <h2 className="section-title">Hearings</h2>
           </div>
+          <Link to="/portal/hearings" className="text-link text-link-quiet">
+            All hearings
+          </Link>
         </div>
         {hearings.length === 0 ? (
-          <p className="empty-note">No upcoming hearings are scheduled right now.</p>
+          <p className="empty-note">No hearings are scheduled right now.</p>
         ) : (
           <ul className="portal-hearing-list">
             {hearings.map((hearing) => (
               <li key={hearing.id} className="portal-hearing">
                 <span className="document-icon" aria-hidden="true"><Gavel /></span>
-                <span>
+                <span className="portal-doc-main">
                   <strong>{hearing.purpose || "Hearing"}</strong>
                   <span className="muted-small">
-                    {" "}
                     {formatDateTime(hearing.hearingDate)}
                     {hearing.court ? ` · ${hearing.court}` : ""}
                   </span>
                 </span>
+                <StatusBadge status={hearing.status} />
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="panel timeline-panel" aria-label="Case timeline">
+        <div className="profile-heading">
+          <div>
+            <p className="eyebrow">Chronology</p>
+            <h2 className="section-title">Case timeline</h2>
+            <p className="muted-small">
+              Key events for this case, in order. Only items shared with you are shown.
+            </p>
+          </div>
+        </div>
+        {timeline.length === 0 ? (
+          <p className="empty-note">No timeline events yet.</p>
+        ) : (
+          <ol className="case-timeline">
+            {timeline.map((event, index) => {
+              const Meta = TIMELINE_META[event.type] || TIMELINE_META.case_created;
+              const Icon = Meta.icon;
+              return (
+                <li
+                  key={`${event.type}-${event.date}-${index}`}
+                  className={`timeline-event${event.upcoming ? " is-upcoming" : ""}`}
+                >
+                  <span className="timeline-event-marker" aria-hidden="true">
+                    <Icon />
+                  </span>
+                  <div className="timeline-event-body">
+                    <div className="timeline-event-head">
+                      <strong>{event.title}</strong>
+                      <span className="badge badge-document">{Meta.label}</span>
+                      {event.upcoming ? <span className="badge badge-ai">Upcoming</span> : null}
+                    </div>
+                    <p className="muted-small">
+                      {formatDateTime(event.date)}
+                      {event.court ? ` · ${event.court}` : ""}
+                      {event.status ? ` · ${event.status.replaceAll("_", " ")}` : ""}
+                      {event.documentName ? ` · ${event.documentName}` : ""}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
         )}
       </section>
 

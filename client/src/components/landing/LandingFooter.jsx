@@ -35,7 +35,7 @@ export function LandingFooter() {
       <div className="landing-container landing-footer-grid">
         <div>
           <Link to="/welcome" className="landing-brand" aria-label="TrailDeck home">
-            <span className="landing-brand-mark" aria-hidden="true">T</span>
+            <img className="landing-brand-mark brand-logo-img" src="/logo.svg" alt="" aria-hidden="true" />
             <span className="landing-brand-name">TrailDeck</span>
           </Link>
           <p>Legal case and document workspace.</p>

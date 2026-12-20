@@ -30,7 +30,7 @@ router.use(requireAuth, requireRole("CLIENT"));
 // Restricted client portal (Phase 6.1). Every query is triple-scoped: the
 // authenticated user's linked Client record, that client's cases, and the
 // owning lawyer relationship. Clients only ever see: their cases' basic
-// fields, SCHEDULED hearings (date/court/purpose only — never notes), and
+// fields, hearings (date/court/purpose/status only — never notes), and
 // documents their lawyer explicitly shared. Anything else is a uniform 404.
 
 async function resolvePortalClient(req, res) {
@@ -50,10 +50,29 @@ const portalCaseSelect = {
   title: true,
   caseNumber: true,
   court: true,
+  type: true,
   status: true,
   createdAt: true,
   updatedAt: true,
+  // Advocate display name only — never the lawyer's id or account data.
+  lawyer: { select: { name: true } },
 };
+
+const portalHearingSelect = {
+  id: true,
+  hearingDate: true,
+  court: true,
+  purpose: true,
+  status: true,
+};
+
+function flattenCaseRef(row) {
+  if (!row?.case) return row;
+  const { case: caseRef, ...rest } = row;
+  return { ...rest, caseId: caseRef.id, caseTitle: caseRef.title, caseNumber: caseRef.caseNumber };
+}
+
+const portalCaseRefSelect = { select: { id: true, title: true, caseNumber: true } };
 
 router.get("/cases", async (req, res, next) => {
   try {
@@ -90,9 +109,15 @@ router.get("/cases/:caseId", async (req, res, next) => {
     }
 
     const hearings = await prisma.hearing.findMany({
-      where: { caseId: caseRecord.id, lawyerId: portalClient.lawyerId, status: "SCHEDULED" },
+      where: { caseId: caseRecord.id, lawyerId: portalClient.lawyerId },
       orderBy: { hearingDate: "asc" },
-      select: { id: true, hearingDate: true, court: true, purpose: true, status: true },
+      select: portalHearingSelect,
+    });
+
+    const caseRequests = await prisma.documentRequest.findMany({
+      where: { caseId: caseRecord.id, clientId: portalClient.id, lawyerId: portalClient.lawyerId },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, title: true, status: true, createdAt: true },
     });
 
     const sharedDocuments = await prisma.document.findMany({
@@ -108,10 +133,36 @@ router.get("/cases/:caseId", async (req, res, next) => {
       },
     });
 
+    const now = new Date();
+    const timeline = [
+      { type: "case_created", title: "Case opened", date: caseRecord.createdAt },
+      ...hearings.map((h) => ({
+        type: "hearing",
+        title: h.purpose || "Hearing",
+        date: h.hearingDate,
+        court: h.court,
+        status: h.status,
+        upcoming: h.status === "SCHEDULED" && h.hearingDate >= now,
+      })),
+      ...sharedDocuments.map((d) => ({
+        type: "document_shared",
+        title: "Document shared with you",
+        date: d.createdAt,
+        documentName: d.originalName,
+      })),
+      ...caseRequests.map((r) => ({
+        type: "document_requested",
+        title: `Document requested: ${r.title}`,
+        date: r.createdAt,
+        status: r.status,
+      })),
+    ].sort((a, b) => new Date(a.date) - new Date(b.date));
+
     return res.status(200).json({
       case: caseRecord,
       client: { name: portalClient.name },
       hearings,
+      timeline,
       // Category label only — structured content itself is never exposed.
       sharedDocuments: sharedDocuments.map(({ structured, ...doc }) => {
         const key = classifyDocument({ ...doc, structured });
@@ -162,6 +213,150 @@ router.get("/cases/:caseId/documents/:documentId/download", async (req, res, nex
   }
 });
 
+// --- Portal dashboard / documents / hearings (cross-case aggregates) ------
+// Same triple-scoping as the per-case routes above: linked client record +
+// its lawyer's cases. Hearing notes and document structured content are
+// never selected.
+
+router.get("/dashboard", async (req, res, next) => {
+  try {
+    const portalClient = await resolvePortalClient(req, res);
+    if (!portalClient) return undefined;
+
+    const scope = { clientId: portalClient.id, lawyerId: portalClient.lawyerId };
+    const [cases, upcoming, pending, calendarHearings] = await Promise.all([
+      prisma.case.findMany({ where: scope, orderBy: { updatedAt: "desc" }, select: portalCaseSelect }),
+      prisma.hearing.findMany({
+        where: {
+          lawyerId: portalClient.lawyerId,
+          status: "SCHEDULED",
+          hearingDate: { gte: new Date() },
+          case: scope,
+        },
+        orderBy: { hearingDate: "asc" },
+        select: { ...portalHearingSelect, case: portalCaseRefSelect },
+      }),
+      prisma.documentRequest.findMany({
+        where: { ...scope, status: { in: ["REQUESTED", "REJECTED"] } },
+        orderBy: { dueDate: "asc" },
+        select: {
+          id: true, title: true, status: true, dueDate: true,
+          createdAt: true, case: portalCaseRefSelect,
+        },
+      }),
+      prisma.hearing.findMany({
+        where: {
+          lawyerId: portalClient.lawyerId,
+          status: { not: "CANCELLED" },
+          case: scope,
+        },
+        orderBy: { hearingDate: "asc" },
+        select: { ...portalHearingSelect, case: portalCaseRefSelect },
+      }),
+    ]);
+
+    const calendarEvents = [
+      ...calendarHearings.map((h) => {
+        const flat = flattenCaseRef(h);
+        return {
+          kind: "HEARING",
+          id: flat.id,
+          date: flat.hearingDate,
+          title: flat.purpose || "Hearing",
+          status: flat.status,
+          court: flat.court,
+          caseId: flat.caseId,
+          caseTitle: flat.caseTitle,
+          caseNumber: flat.caseNumber,
+        };
+      }),
+      ...pending
+        .filter((r) => r.dueDate)
+        .map((r) => {
+          const flat = flattenCaseRef(r);
+          return {
+            kind: "DOCUMENT_REQUEST",
+            id: flat.id,
+            date: flat.dueDate,
+            title: flat.title,
+            status: flat.status,
+            court: null,
+            caseId: flat.caseId,
+            caseTitle: flat.caseTitle,
+            caseNumber: flat.caseNumber,
+          };
+        }),
+    ].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+    return res.status(200).json({
+      client: { name: portalClient.name },
+      counts: {
+        totalCases: cases.length,
+        activeCases: cases.filter((c) => c.status !== "CLOSED").length,
+        upcomingHearings: upcoming.length,
+        pendingDocumentRequests: pending.length,
+      },
+      recentCases: cases.slice(0, 5),
+      upcomingHearings: upcoming.slice(0, 5).map(flattenCaseRef),
+      pendingRequests: pending.slice(0, 5).map((r) => ({ ...flattenCaseRef(r), overdue: isOverdueRequest(r) })),
+      calendarEvents,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/documents", async (req, res, next) => {
+  try {
+    const portalClient = await resolvePortalClient(req, res);
+    if (!portalClient) return undefined;
+
+    const documents = await prisma.document.findMany({
+      where: {
+        sharedWithClient: true,
+        case: { clientId: portalClient.id, lawyerId: portalClient.lawyerId },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true, originalName: true, mimeType: true, size: true, createdAt: true,
+        structured: true, case: portalCaseRefSelect,
+      },
+    });
+
+    return res.status(200).json({
+      data: documents.map(({ structured, ...doc }) => {
+        const key = classifyDocument({ ...doc, structured });
+        return {
+          ...flattenCaseRef(doc),
+          category: key ? { key, label: CATEGORY_LABELS.get(key) } : null,
+        };
+      }),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get("/hearings", async (req, res, next) => {
+  try {
+    const portalClient = await resolvePortalClient(req, res);
+    if (!portalClient) return undefined;
+
+    const hearings = await prisma.hearing.findMany({
+      where: {
+        lawyerId: portalClient.lawyerId,
+        case: { clientId: portalClient.id, lawyerId: portalClient.lawyerId },
+      },
+      orderBy: { hearingDate: "asc" },
+      select: { ...portalHearingSelect, case: portalCaseRefSelect },
+    });
+
+    return res.status(200).json({ data: hearings.map(flattenCaseRef) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // --- Client document requests (Phase 7) -----------------------------------
 // Requests are scoped to the linked client record + its lawyer. Uploads land
 // in quarantine/ storage, are content-verified and malware-scanned, and only
@@ -174,6 +369,8 @@ function presentPortalRequest(docRequest) {
   return {
     id: docRequest.id,
     caseId: docRequest.caseId,
+    caseTitle: docRequest.case?.title ?? null,
+    caseNumber: docRequest.case?.caseNumber ?? null,
     title: docRequest.title,
     description: docRequest.description,
     dueDate: docRequest.dueDate,
@@ -199,7 +396,10 @@ async function findOwnedPortalRequest(req, res, portalClient) {
   }
   const docRequest = await prisma.documentRequest.findFirst({
     where: { id: parsed.data, clientId: portalClient.id, lawyerId: portalClient.lawyerId },
-    include: { submissions: { orderBy: { submittedAt: "asc" } } },
+    include: {
+      submissions: { orderBy: { submittedAt: "asc" } },
+      case: { select: { title: true, caseNumber: true } },
+    },
   });
   if (!docRequest) {
     sendError(res, 404, "NOT_FOUND", "Document request not found.");
@@ -215,7 +415,10 @@ router.get("/requests", async (req, res, next) => {
     const requests = await prisma.documentRequest.findMany({
       where: { clientId: portalClient.id, lawyerId: portalClient.lawyerId },
       orderBy: { createdAt: "desc" },
-      include: { submissions: { orderBy: { submittedAt: "asc" } } },
+      include: {
+        submissions: { orderBy: { submittedAt: "asc" } },
+        case: { select: { title: true, caseNumber: true } },
+      },
     });
     return res.status(200).json({ data: requests.map(presentPortalRequest) });
   } catch (err) {
