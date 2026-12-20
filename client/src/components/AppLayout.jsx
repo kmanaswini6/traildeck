@@ -35,9 +35,7 @@ export default function AppLayout() {
       <aside className="workspace-sidebar">
         <div className="sidebar-top">
           <NavLink to="/" className="brand" aria-label="TrailDeck home">
-            <span className="brand-mark" aria-hidden="true">
-              T
-            </span>
+            <img className="brand-logo" src="/logo.svg" alt="" aria-hidden="true" />
             <span className="brand-copy">
               <span className="brand-name">TrailDeck</span>
               <span className="brand-tagline">Legal workspace</span>

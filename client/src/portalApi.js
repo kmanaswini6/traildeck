@@ -1,5 +1,17 @@
 import { apiFetch } from "./api.js";
 
+export function getPortalDashboard() {
+  return apiFetch("/api/portal/dashboard");
+}
+
+export function listPortalDocuments() {
+  return apiFetch("/api/portal/documents");
+}
+
+export function listPortalHearings() {
+  return apiFetch("/api/portal/hearings");
+}
+
 export function listPortalCases() {
   return apiFetch("/api/portal/cases");
 }

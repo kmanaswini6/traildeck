@@ -40,7 +40,7 @@ export default function PortalCasesPage() {
         <div>
           <p className="eyebrow">Client portal</p>
           <h1 className="page-title">My cases</h1>
-          <p className="page-subtitle">Cases your lawyer has shared with you.</p>
+          <p className="page-subtitle">All cases associated with your account.</p>
         </div>
       </header>
 
@@ -80,6 +80,7 @@ export default function PortalCasesPage() {
                   <span className="recent-case-meta">
                     {caseRecord.caseNumber}
                     {caseRecord.court ? ` · ${caseRecord.court}` : ""}
+                    {caseRecord.lawyer?.name ? ` · Advocate ${caseRecord.lawyer.name}` : ""}
                     {` · Updated ${formatDate(caseRecord.updatedAt)}`}
                   </span>
                 </span>

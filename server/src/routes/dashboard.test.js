@@ -12,6 +12,7 @@ vi.mock("../prisma.js", () => ({
     chatMessage: { findMany: vi.fn() },
     missingDocumentDismissal: { findMany: vi.fn() },
     task: { findMany: vi.fn() },
+    documentRequest: { findMany: vi.fn() },
   },
 }));
 
@@ -76,7 +77,19 @@ beforeEach(() => {
     },
   ]);
   prisma.missingDocumentDismissal.findMany.mockResolvedValue([]);
-  prisma.task.findMany.mockResolvedValue([]);
+  prisma.task.findMany.mockResolvedValue([
+    {
+      id: "t1", title: "File appearance", dueAt: new Date("2999-01-16T10:00:00.000Z"),
+      priority: "HIGH", status: "PENDING", updatedAt: new Date(),
+      caseId, case: { title: "Case A", caseNumber: "A-1" },
+    },
+  ]);
+  prisma.documentRequest.findMany.mockResolvedValue([
+    {
+      id: "r1", title: "ID proof", dueDate: new Date("2999-01-17T00:00:00.000Z"),
+      status: "REQUESTED", caseId, case: { title: "Case A", caseNumber: "A-1" },
+    },
+  ]);
 });
 
 describe("GET /api/dashboard", () => {
@@ -93,6 +106,11 @@ describe("GET /api/dashboard", () => {
       failedDocuments: 1,
     });
     expect(res.body.upcomingHearings[0]).toMatchObject({ caseTitle: "Case A", purpose: "Trial" });
+    expect(res.body.calendarEvents.map((e) => e.kind)).toEqual(
+      expect.arrayContaining(["HEARING", "TASK", "DOCUMENT_REQUEST"])
+    );
+    expect(res.body.calendarEvents.find((e) => e.kind === "TASK")).toMatchObject({ title: "File appearance", caseTitle: "Case A" });
+    expect(prisma.documentRequest.findMany.mock.calls[0][0].where).toMatchObject({ lawyerId: "lawyer-a" });
     expect(res.body.recentCases).toHaveLength(1);
     expect(res.body.recentDocuments[0].originalName).toBe("contract.pdf");
     expect(res.body.recentAiActivity[0].snippet).toContain("thirty days");

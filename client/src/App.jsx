@@ -15,6 +15,9 @@ import { PrivacyPage, TermsPage } from "./pages/PolicyPage.jsx";
 import PortalCasesPage from "./pages/PortalCasesPage.jsx";
 import TasksPage from "./pages/TasksPage.jsx";
 import PortalCasePage from "./pages/PortalCasePage.jsx";
+import PortalDashboardPage from "./pages/PortalDashboardPage.jsx";
+import PortalDocumentsPage from "./pages/PortalDocumentsPage.jsx";
+import PortalHearingsPage from "./pages/PortalHearingsPage.jsx";
 import PortalLayout from "./components/PortalLayout.jsx";
 import DocumentSearchPage from "./pages/DocumentSearchPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
@@ -50,8 +53,11 @@ function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<PortalLayout />}>
               <Route element={<ClientRoute />}>
-                <Route path="/portal" element={<PortalCasesPage />} />
+                <Route path="/portal" element={<PortalDashboardPage />} />
+                <Route path="/portal/cases" element={<PortalCasesPage />} />
                 <Route path="/portal/cases/:caseId" element={<PortalCasePage />} />
+                <Route path="/portal/documents" element={<PortalDocumentsPage />} />
+                <Route path="/portal/hearings" element={<PortalHearingsPage />} />
               </Route>
             </Route>
             <Route element={<AppLayout />}>
