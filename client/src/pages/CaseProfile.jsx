@@ -217,17 +217,21 @@ export default function CaseProfile() {
     if (activeTab !== "hearings" || !window.location.hash.startsWith("#hearing-")) {
       return undefined;
     }
+    // Hearings load asynchronously, so the target may not exist yet when
+    // the tab activates. Poll briefly and scroll once it renders.
     const targetId = window.location.hash.slice(1);
-    const frame = requestAnimationFrame(() => {
-      document.getElementById(targetId)?.scrollIntoView({ block: "start" });
-    });
-    const timer = setTimeout(() => {
-      document.getElementById(targetId)?.scrollIntoView({ block: "start" });
-    }, 400);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-    };
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      const target = document.getElementById(targetId);
+      if (target) {
+        target.scrollIntoView({ block: "start" });
+        clearInterval(timer);
+      } else if (tries > 50) {
+        clearInterval(timer);
+      }
+    }, 100);
+    return () => clearInterval(timer);
   }, [activeTab]);
 
   function handleSourceDocumentClick(event, documentId) {
