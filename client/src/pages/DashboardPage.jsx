@@ -7,6 +7,7 @@ import {
   FileText,
   Gavel,
   Plus,
+  Sparkles,
 } from "../components/icons.jsx";
 import { useAuth } from "../auth.jsx";
 import { getDashboard } from "../dashboardApi.js";
@@ -76,6 +77,7 @@ export default function DashboardPage() {
   const [upcomingHearings, setUpcomingHearings] = useState([]);
   const [recentDocuments, setRecentDocuments] = useState([]);
   const [potentiallyMissing, setPotentiallyMissing] = useState([]);
+  const [recentAiActivity, setRecentAiActivity] = useState([]);
   const [tasksSummary, setTasksSummary] = useState(null);
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [now] = useState(() => new Date());
@@ -102,6 +104,7 @@ export default function DashboardPage() {
       setUpcomingHearings(result.upcomingHearings || []);
       setRecentDocuments(result.recentDocuments || []);
       setPotentiallyMissing(result.potentiallyMissing || []);
+      setRecentAiActivity(result.recentAiActivity || []);
       setTasksSummary(result.tasks || null);
       setCalendarEvents(result.calendarEvents || []);
     } catch (err) {
@@ -451,6 +454,46 @@ export default function DashboardPage() {
                 )}
               </section>
 
+              <section className="panel" aria-labelledby="dashboard-upcoming-tasks-title">
+                <div className="profile-heading">
+                  <div>
+                    <p className="eyebrow">Deadlines</p>
+                    <h2 id="dashboard-upcoming-tasks-title" className="section-title">
+                      Upcoming tasks
+                    </h2>
+                  </div>
+                  <Link to="/tasks" className="text-link text-link-quiet">All tasks</Link>
+                </div>
+                {loading ? (
+                  <p className="muted-small" role="status">Loading tasks…</p>
+                ) : !tasksSummary?.upcoming?.length ? (
+                  <div className="empty-state compact-empty">
+                    <span className="empty-state-icon" aria-hidden="true"><ClipboardList /></span>
+                    <h3>Nothing scheduled</h3>
+                    <p>No upcoming task deadlines.</p>
+                  </div>
+                ) : (
+                  <ul className="recent-cases">
+                    {tasksSummary.upcoming.map((task) => (
+                      <li key={task.id}>
+                        <Link to={task.caseId ? `/cases/${task.caseId}` : "/tasks"} className="recent-case">
+                          <span className="recent-case-main">
+                            <span className="recent-case-title">{task.title}</span>
+                            <span className="recent-case-meta">
+                              {formatWhen(task.dueAt)} · {task.priority}
+                              {task.caseTitle ? ` · ${task.caseTitle}` : ""}
+                            </span>
+                          </span>
+                          {task.priority === "URGENT" || task.priority === "HIGH" ? (
+                            <span className="count-badge count-badge-alert">{task.priority}</span>
+                          ) : null}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
               <section className="panel" aria-labelledby="upcoming-hearings-title">
                 <div className="profile-heading">
                   <div>
@@ -568,6 +611,43 @@ export default function DashboardPage() {
                   ))}
                 </ul>
               )}
+            </section>
+
+            <section className="panel" aria-labelledby="recent-ai-title">
+              <div className="profile-heading">
+                <div>
+                  <p className="eyebrow">Ask answers</p>
+                  <h2 id="recent-ai-title" className="section-title">Recent AI activity</h2>
+                </div>
+              </div>
+              {loading ? (
+                <p className="muted-small" role="status">Loading activity…</p>
+              ) : recentAiActivity.length === 0 ? (
+                <div className="empty-state compact-empty">
+                  <span className="empty-state-icon" aria-hidden="true"><Sparkles /></span>
+                  <h3>No answers yet</h3>
+                  <p>Ask a question inside a case to see grounded answers here.</p>
+                </div>
+              ) : (
+                <ul className="recent-cases">
+                  {recentAiActivity.map((activity) => (
+                    <li key={activity.id}>
+                      <Link to={`/cases/${activity.caseId}`} className="recent-case">
+                        <span className="recent-case-main">
+                          <span className="recent-case-title">{activity.snippet}</span>
+                          <span className="recent-case-meta">
+                            {formatWhen(activity.createdAt)} · {activity.caseTitle || "Case"}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="muted-small">
+                Facts are drawn directly from your documents. AI summaries are
+                interpretations and are always marked as such.
+              </p>
             </section>
           </div>
         </>

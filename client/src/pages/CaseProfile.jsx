@@ -103,7 +103,13 @@ export default function CaseProfile() {
   const [caseIntel, setCaseIntel] = useState(null);
   const [intelLoading, setIntelLoading] = useState(true);
   const [intelError, setIntelError] = useState("");
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState(() =>
+    window.location.hash.startsWith("#document-")
+      ? "documents"
+      : window.location.hash.startsWith("#hearing-")
+        ? "hearings"
+        : "overview"
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const [caseSummary, setCaseSummary] = useState(null);
   const menuWrapRef = useRef(null);
@@ -196,6 +202,34 @@ export default function CaseProfile() {
     return () => document.removeEventListener("mousedown", onDocumentClick);
   }, [menuOpen]);
 
+  // Deep links (#document-…, #hearing-…) target sections inside tab pages;
+  // switch to the owning tab so the target is actually visible.
+  useEffect(() => {
+    function syncTabToHash() {
+      if (window.location.hash.startsWith("#document-")) setActiveTab("documents");
+      else if (window.location.hash.startsWith("#hearing-")) setActiveTab("hearings");
+    }
+    window.addEventListener("hashchange", syncTabToHash);
+    return () => window.removeEventListener("hashchange", syncTabToHash);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "hearings" || !window.location.hash.startsWith("#hearing-")) {
+      return undefined;
+    }
+    const targetId = window.location.hash.slice(1);
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ block: "start" });
+    });
+    const timer = setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ block: "start" });
+    }, 400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [activeTab]);
+
   function handleSourceDocumentClick(event, documentId) {
     if (
       event.button !== 0 ||
@@ -208,6 +242,7 @@ export default function CaseProfile() {
       return;
     }
     event.preventDefault();
+    setActiveTab("documents");
     documentsRef.current.openDocument(documentId);
   }
 

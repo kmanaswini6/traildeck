@@ -159,6 +159,13 @@ describe("portal aggregates (dashboard/documents/hearings)", () => {
       case: { clientId: "client-1", lawyerId: "lawyer-a" },
     });
     expect(prisma.hearing.findMany.mock.calls[0][0].select).not.toHaveProperty("notes");
+    // Second hearing query feeds the calendar: must be scoped identically.
+    expect(prisma.hearing.findMany.mock.calls[1][0].where).toMatchObject({
+      lawyerId: "lawyer-a",
+      status: { not: "CANCELLED" },
+      case: { clientId: "client-1", lawyerId: "lawyer-a" },
+    });
+    expect(prisma.hearing.findMany.mock.calls[1][0].select).not.toHaveProperty("notes");
     const serialized = JSON.stringify(res.body);
     expect(serialized).not.toContain("lawyerId");
     expect(serialized).not.toContain("notes");
@@ -205,6 +212,28 @@ describe("portal aggregates (dashboard/documents/hearings)", () => {
       await request(app).get("/api/portal/hearings").set("Authorization", `Bearer ${lawyerToken}`),
       403, "FORBIDDEN"
     );
+  });
+});
+
+describe("portal document requests (case labels)", () => {
+  it("includes caseTitle/caseNumber on each presented request", async () => {
+    prisma.documentRequest.findMany.mockResolvedValue([
+      {
+        id: "r1", caseId, title: "ID proof", description: null, dueDate: null,
+        priority: "NORMAL", status: "REQUESTED", reviewReason: null,
+        createdAt: new Date(), updatedAt: new Date(), submissions: [],
+        case: { title: "Case A", caseNumber: "A-1" },
+      },
+    ]);
+
+    const res = await request(app).get("/api/portal/requests").set("Authorization", `Bearer ${clientToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data[0]).toMatchObject({ caseTitle: "Case A", caseNumber: "A-1" });
+    expect(prisma.documentRequest.findMany.mock.calls[0][0].where).toMatchObject({
+      clientId: "client-1", lawyerId: "lawyer-a",
+    });
+    expect(JSON.stringify(res.body)).not.toContain("lawyerId");
   });
 });
 
