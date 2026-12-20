@@ -64,6 +64,8 @@ router.get("/", async (req, res, next) => {
       recentAiActivity,
       activeCases,
       taskRows,
+      calendarHearings,
+      calendarRequests,
     ] = await Promise.all([
       prisma.case.count({ where: { lawyerId } }),
       prisma.case.count({ where: { lawyerId, status: "CLOSED" } }),
@@ -143,7 +145,74 @@ router.get("/", async (req, res, next) => {
           case: { select: { title: true, caseNumber: true } },
         },
       }),
+      prisma.hearing.findMany({
+        where: { lawyerId, status: { not: "CANCELLED" } },
+        orderBy: { hearingDate: "asc" },
+        select: {
+          id: true,
+          hearingDate: true,
+          purpose: true,
+          court: true,
+          status: true,
+          case: { select: { id: true, title: true, caseNumber: true } },
+        },
+      }),
+      prisma.documentRequest.findMany({
+        where: {
+          lawyerId,
+          dueDate: { not: null },
+          status: { in: ["REQUESTED", "UPLOADED", "UNDER_REVIEW"] },
+        },
+        orderBy: { dueDate: "asc" },
+        select: {
+          id: true,
+          title: true,
+          dueDate: true,
+          status: true,
+          caseId: true,
+          case: { select: { title: true, caseNumber: true } },
+        },
+      }),
     ]);
+
+    const calendarEvents = [
+      ...calendarHearings.map((hearing) => ({
+        kind: "HEARING",
+        id: hearing.id,
+        date: hearing.hearingDate,
+        title: hearing.purpose || "Hearing",
+        status: hearing.status,
+        court: hearing.court,
+        caseId: hearing.case.id,
+        caseTitle: hearing.case.title,
+        caseNumber: hearing.case.caseNumber,
+      })),
+      ...taskRows
+        .filter((t) => t.dueAt && (t.status === "PENDING" || t.status === "IN_PROGRESS"))
+        .map((t) => ({
+          kind: "TASK",
+          id: t.id,
+          date: t.dueAt,
+          title: t.title,
+          status: t.status,
+          priority: t.priority,
+          court: null,
+          caseId: t.caseId,
+          caseTitle: t.case?.title ?? null,
+          caseNumber: t.case?.caseNumber ?? null,
+        })),
+      ...calendarRequests.map((request) => ({
+        kind: "DOCUMENT_REQUEST",
+        id: request.id,
+        date: request.dueDate,
+        title: request.title,
+        status: request.status,
+        court: null,
+        caseId: request.caseId,
+        caseTitle: request.case?.title ?? null,
+        caseNumber: request.case?.caseNumber ?? null,
+      })),
+    ].sort((a, b) => new Date(a.date) - new Date(b.date));
 
     let potentiallyMissing = [];
     if (activeCases.length > 0) {
@@ -226,6 +295,7 @@ router.get("/", async (req, res, next) => {
       })),
       potentiallyMissing,
       tasks: summarizeTasks(taskRows, now),
+      calendarEvents,
     });
   } catch (err) {
     return next(err);

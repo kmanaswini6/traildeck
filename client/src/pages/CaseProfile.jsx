@@ -4,7 +4,14 @@ import {
   AlertTriangle,
   ArrowLeft,
   Building2,
+  CalendarDays,
+  ChevronDown,
+  ClipboardList,
+  FileSearch,
   FileText,
+  Gavel,
+  LayoutDashboard,
+  Mail,
   Pencil,
   RefreshCw,
   Scale,
@@ -13,7 +20,14 @@ import {
   Users,
 } from "../components/icons.jsx";
 import { ApiError } from "../api.js";
-import { deleteCase, getCase, getCaseIntelligence } from "../casesApi.js";
+import {
+  deleteCase,
+  getCase,
+  getCaseIntelligence,
+  listDocumentRequests,
+} from "../casesApi.js";
+import { listHearings } from "../hearingsApi.js";
+import { listTasks } from "../tasksApi.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import OperationNotice from "../components/OperationNotice.jsx";
 import DocumentsSection from "../components/DocumentsSection.jsx";
@@ -89,6 +103,16 @@ export default function CaseProfile() {
   const [caseIntel, setCaseIntel] = useState(null);
   const [intelLoading, setIntelLoading] = useState(true);
   const [intelError, setIntelError] = useState("");
+  const [activeTab, setActiveTab] = useState(() =>
+    window.location.hash.startsWith("#document-")
+      ? "documents"
+      : window.location.hash.startsWith("#hearing-")
+        ? "hearings"
+        : "overview"
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [caseSummary, setCaseSummary] = useState(null);
+  const menuWrapRef = useRef(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -129,6 +153,87 @@ export default function CaseProfile() {
     return () => clearTimeout(timer);
   }, [load, loadIntelligence]);
 
+  // Lightweight aggregates for the summary cards / tab badges. Each section
+  // still fetches its own full data; failures here only hide the counts.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [hearingsResult, pastResult, tasksResult, requestsResult] =
+        await Promise.allSettled([
+          listHearings(id, { when: "upcoming" }),
+          listHearings(id, { when: "past" }),
+          listTasks({ caseId: id, pageSize: 100 }),
+          listDocumentRequests(id),
+        ]);
+      if (cancelled) return;
+      const rows = (result) =>
+        result.status === "fulfilled"
+          ? result.value?.data || result.value?.tasks || []
+          : [];
+      const upcomingHearings = rows(hearingsResult);
+      const pastHearings = rows(pastResult);
+      const tasks = rows(tasksResult);
+      const requests = rows(requestsResult);
+      const nextHearing =
+        upcomingHearings
+          .filter((hearing) => hearing.status === "SCHEDULED")
+          .sort((a, b) => new Date(a.hearingDate) - new Date(b.hearingDate))[0] || null;
+      setCaseSummary({
+        nextHearing,
+        hearingCount: upcomingHearings.length + pastHearings.length,
+        openTasks: tasks.filter(
+          (task) => task.status === "PENDING" || task.status === "IN_PROGRESS"
+        ),
+        pendingRequestCount: requests.filter((request) => request.status === "REQUESTED")
+          .length,
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    function onDocumentClick(event) {
+      if (!menuWrapRef.current?.contains(event.target)) setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDocumentClick);
+    return () => document.removeEventListener("mousedown", onDocumentClick);
+  }, [menuOpen]);
+
+  // Deep links (#document-…, #hearing-…) target sections inside tab pages;
+  // switch to the owning tab so the target is actually visible.
+  useEffect(() => {
+    function syncTabToHash() {
+      if (window.location.hash.startsWith("#document-")) setActiveTab("documents");
+      else if (window.location.hash.startsWith("#hearing-")) setActiveTab("hearings");
+    }
+    window.addEventListener("hashchange", syncTabToHash);
+    return () => window.removeEventListener("hashchange", syncTabToHash);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "hearings" || !window.location.hash.startsWith("#hearing-")) {
+      return undefined;
+    }
+    // Hearings load asynchronously, so the target may not exist yet when
+    // the tab activates. Poll briefly and scroll once it renders.
+    const targetId = window.location.hash.slice(1);
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      const target = document.getElementById(targetId);
+      if (target) {
+        target.scrollIntoView({ block: "start" });
+        clearInterval(timer);
+      } else if (tries > 50) {
+        clearInterval(timer);
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [activeTab]);
+
   function handleSourceDocumentClick(event, documentId) {
     if (
       event.button !== 0 ||
@@ -141,6 +246,7 @@ export default function CaseProfile() {
       return;
     }
     event.preventDefault();
+    setActiveTab("documents");
     documentsRef.current.openDocument(documentId);
   }
 
@@ -215,6 +321,26 @@ export default function CaseProfile() {
   const hasIntelligenceContent = Boolean(
     conflictFlags.length || timeline.length || importantDates.length || keyFacts.length
   );
+  const openTasks = caseSummary?.openTasks || [];
+  const dueSoonTasks = openTasks
+    .filter((task) => task.dueAt)
+    .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))
+    .slice(0, 3);
+  const caseTabs = [
+    { id: "overview", label: "Overview", Icon: LayoutDashboard },
+    { id: "documents", label: "Documents", Icon: FileText, badge: totalDocuments || null },
+    { id: "hearings", label: "Hearings", Icon: Gavel, badge: caseSummary?.hearingCount || null },
+    { id: "tasks", label: "Tasks", Icon: ClipboardList, badge: openTasks.length || null },
+    {
+      id: "requests",
+      label: "Requests",
+      Icon: Mail,
+      badge: caseSummary?.pendingRequestCount || null,
+    },
+    { id: "ask", label: "Ask Case", Icon: Sparkles },
+    { id: "timeline", label: "Timeline", Icon: CalendarDays },
+    { id: "intel", label: "Intelligence", Icon: FileSearch },
+  ];
 
   return (
     <main className="app-shell case-shell" id="main-content">
@@ -256,17 +382,174 @@ export default function CaseProfile() {
             <Pencil aria-hidden="true" />
             Edit
           </Link>
-          <button type="button" className="btn btn-danger-quiet" onClick={() => setConfirming(true)}>
-            <Trash2 aria-hidden="true" />
-            Delete
-          </button>
+          <div className="case-more-wrap" ref={menuWrapRef}>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              More
+              <ChevronDown aria-hidden="true" />
+            </button>
+            {menuOpen ? (
+              <div className="case-more-menu" role="menu" aria-label="More case actions">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="danger"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirming(true);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Delete case
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </header>
 
       <OperationNotice />
 
-      <div className="case-layout">
-        <div className="case-main">
+      <div className="case-summary-strip" aria-label="Case summary">
+        <button type="button" className="sum-card" onClick={() => setActiveTab("hearings")}>
+          <small>Next hearing</small>
+          <strong>
+            {caseSummary?.nextHearing
+              ? formatDateTime(caseSummary.nextHearing.hearingDate)
+              : "Not scheduled"}
+          </strong>
+          <span>
+            {caseSummary?.nextHearing
+              ? [caseSummary.nextHearing.purpose || "Hearing", caseSummary.nextHearing.court]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Schedule from the Hearings tab"}
+          </span>
+        </button>
+        <button type="button" className="sum-card" onClick={() => setActiveTab("tasks")}>
+          <small>Open tasks</small>
+          <strong>{caseSummary ? `${openTasks.length} open` : "—"}</strong>
+          <span>{dueSoonTasks[0] ? `Next: ${dueSoonTasks[0].title}` : "Nothing open right now"}</span>
+        </button>
+        <button type="button" className="sum-card" onClick={() => setActiveTab("requests")}>
+          <small>Document requests</small>
+          <strong>
+            {caseSummary ? `${caseSummary.pendingRequestCount} pending` : "—"}
+          </strong>
+          <span>Waiting for client upload</span>
+        </button>
+        <button type="button" className="sum-card" onClick={() => setActiveTab("documents")}>
+          <small>Documents</small>
+          <strong>{totalDocuments} on record</strong>
+          <span>
+            {failedDocuments > 0
+              ? `${failedDocuments} failed processing`
+              : "All processed"}
+          </span>
+        </button>
+      </div>
+
+      <div className="case-tabs" role="tablist" aria-label="Case sections">
+        {caseTabs.map(({ id: tabId, label, Icon, badge }) => (
+          <button
+            key={tabId}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tabId}
+            className={`case-tab${activeTab === tabId ? " active" : ""}`}
+            onClick={() => setActiveTab(tabId)}
+          >
+            <Icon aria-hidden="true" />
+            {label}
+            {badge ? <span className="case-tab-badge">{badge}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      <div className="case-tab-pages">
+        <div className="case-tab-page" hidden={activeTab !== "overview"}>
+          <section className="panel case-details-panel">
+            <p className="eyebrow">Matter record</p>
+            <h2 className="section-title">Case details</h2>
+            <dl className="meta-list">
+              <div>
+                <dt>Client</dt>
+                <dd><Link className="text-link" to={`/clients/${caseRecord?.clientId}`}>{caseRecord?.client?.name}</Link></dd>
+              </div>
+              <div>
+                <dt>Court</dt>
+                <dd>{caseRecord?.court || "—"}</dd>
+              </div>
+              <div>
+                <dt>Type</dt>
+                <dd>{caseRecord?.type || "—"}</dd>
+              </div>
+              <div>
+                <dt>Opposing party</dt>
+                <dd>{caseRecord?.opposingParty || "—"}</dd>
+              </div>
+              <div>
+                <dt>Created</dt>
+                <dd>{formatDate(caseRecord?.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Updated</dt>
+                <dd>{formatDate(caseRecord?.updatedAt)}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <div className="case-overview-next-grid">
+            <section className="panel" aria-label="Next hearing">
+              <p className="eyebrow">Court dates</p>
+              <h2 className="section-title">Next hearing</h2>
+              {caseSummary?.nextHearing ? (
+                <div className="case-overview-row">
+                  <span>
+                    <strong>{caseSummary.nextHearing.purpose || "Hearing"}</strong>
+                    <small>
+                      {formatDateTime(caseSummary.nextHearing.hearingDate)}
+                      {caseSummary.nextHearing.court ? ` · ${caseSummary.nextHearing.court}` : ""}
+                    </small>
+                  </span>
+                  <StatusBadge status={caseSummary.nextHearing.status} />
+                </div>
+              ) : (
+                <p className="empty-note">No hearing is scheduled for this case yet.</p>
+              )}
+            </section>
+
+            <section className="panel" aria-label="Due soon">
+              <p className="eyebrow">Deadlines</p>
+              <h2 className="section-title">Due soon</h2>
+              {dueSoonTasks.length > 0 ? (
+                dueSoonTasks.map((task) => (
+                  <div key={task.id} className="case-overview-row">
+                    <span>
+                      <strong>{task.title}</strong>
+                      <small>
+                        {formatDateTime(task.dueAt)}
+                        {task.priority ? ` · ${task.priority}` : ""}
+                      </small>
+                    </span>
+                    <StatusBadge status={task.status} subtle />
+                  </div>
+                ))
+              ) : (
+                <p className="empty-note">No open tasks with due dates.</p>
+              )}
+            </section>
+          </div>
+
+          <MissingDocumentsSection caseId={id} refreshKey={askRefreshKey} />
+        </div>
+
+        <div className="case-tab-page" hidden={activeTab !== "documents"}>
           <DocumentsSection
             ref={documentsRef}
             caseId={id}
@@ -276,29 +559,40 @@ export default function CaseProfile() {
               setTimelineRefreshKey((n) => n + 1);
             }}
           />
+        </div>
 
-          <MissingDocumentsSection caseId={id} refreshKey={askRefreshKey} />
+        <div className="case-tab-page" hidden={activeTab !== "hearings"}>
+          <HearingsSection
+            caseId={id}
+            onChanged={() => setTimelineRefreshKey((n) => n + 1)}
+          />
+        </div>
 
+        <div className="case-tab-page" hidden={activeTab !== "tasks"}>
           <TasksSection fixedCaseId={id} />
+        </div>
 
+        <div className="case-tab-page" hidden={activeTab !== "requests"}>
           <DocumentRequestsSection caseId={id} />
+        </div>
 
+        <div className="case-tab-page" hidden={activeTab !== "ask"}>
           <AskCasePanel
             caseId={id}
             refreshKey={askRefreshKey}
             onSourceClick={handleSourceDocumentClick}
           />
+        </div>
 
-          <HearingsSection
-            caseId={id}
-            onChanged={() => setTimelineRefreshKey((n) => n + 1)}
-          />
-
+        <div className="case-tab-page" hidden={activeTab !== "timeline"}>
           <TimelineSection
             caseId={id}
             refreshKey={timelineRefreshKey}
             onSourceClick={handleSourceDocumentClick}
           />
+        </div>
+
+        <div className="case-tab-page" hidden={activeTab !== "intel"}>
 
           <section className="panel case-intelligence-panel" aria-label="Case intelligence">
             <div className="profile-heading intel-heading">
@@ -559,39 +853,6 @@ export default function CaseProfile() {
               </div>
             ) : null}
           </section>
-        </div>
-
-        <aside className="case-aside" aria-label="Case context">
-          <section className="panel case-details-panel">
-            <p className="eyebrow">Matter record</p>
-            <h2 className="section-title">Case details</h2>
-            <dl className="meta-list">
-              <div>
-                <dt>Client</dt>
-                <dd><Link className="text-link" to={`/clients/${caseRecord?.clientId}`}>{caseRecord?.client?.name}</Link></dd>
-              </div>
-              <div>
-                <dt>Court</dt>
-                <dd>{caseRecord?.court || "—"}</dd>
-              </div>
-              <div>
-                <dt>Type</dt>
-                <dd>{caseRecord?.type || "—"}</dd>
-              </div>
-              <div>
-                <dt>Opposing party</dt>
-                <dd>{caseRecord?.opposingParty || "—"}</dd>
-              </div>
-              <div>
-                <dt>Created</dt>
-                <dd>{formatDate(caseRecord?.createdAt)}</dd>
-              </div>
-              <div>
-                <dt>Updated</dt>
-                <dd>{formatDate(caseRecord?.updatedAt)}</dd>
-              </div>
-            </dl>
-          </section>
 
           <section className="panel provenance-panel">
             <p className="eyebrow">Reading intelligence</p>
@@ -614,14 +875,11 @@ export default function CaseProfile() {
               <p>Generated by AI and must be verified against the document.</p>
             </div>
           </section>
-
-          <section className="aside-note">
-            <p>
-              Document processing failures appear in the documents list above
-              with a retry action. Nothing is inferred when extraction fails.
-            </p>
-          </section>
-        </aside>
+          <p className="muted-small">
+            Document processing failures appear in the Documents tab with a
+            retry action. Nothing is inferred when extraction fails.
+          </p>
+        </div>
       </div>
 
       {confirming ? (

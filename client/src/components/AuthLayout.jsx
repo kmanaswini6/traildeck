@@ -6,9 +6,7 @@ export default function AuthLayout({ children }) {
     <main className="auth-shell">
       <section className="auth-brand-panel" aria-label="About TrailDeck">
         <Link to="/welcome" className="auth-brand" aria-label="TrailDeck home">
-          <span className="brand-mark brand-mark-inverse" aria-hidden="true">
-            T
-          </span>
+          <img className="brand-logo" src="/logo.svg" alt="" aria-hidden="true" />
           <span className="auth-brand-name">TrailDeck</span>
         </Link>
 
